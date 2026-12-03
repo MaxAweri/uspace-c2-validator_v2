@@ -352,7 +352,7 @@ TRANSLATIONS = {
     "Українська": {
         "language_selector": "🌐 Мова / Language",
         "main_header": "🛸 U-space C2 Technical Readiness Screening Tool",
-        "sub_header": "B2B передпольотна експрес-діагностика та аналіз \"вузьких місць\" C2-лінку БАС (за вимогами Regulation EU 2021/664)",
+        "sub_header": "Зіставлення вимірювань телеметрії з критеріями вибраного сценарію.",
         "sidebar_header": "⚙️ Вхідні параметри та сценарій",
         "file_upload": "📁 Завантажити лог телеметрії (CSV)",
         "network_preset": "⚡ Пресет стандарту зв'язку / Network Preset",
@@ -360,7 +360,7 @@ TRANSLATIONS = {
         "gnss_mode": "🛰️ Режим супутникової навігації (GNSS)",
         "preset_none": "-- Оберіть пресет --",
         "sail_class": "Клас ризику SORA 2.5 (SAIL)",
-        "latency_threshold": "Нормативний поріг затримки L_threshold (мс)",
+        "latency_threshold": "Сценарний поріг затримки L_threshold (мс)",
         "run_button": "▶ РОЗРАХУВАТИ ТА СИМУЛЮВАТИ / CALCULATE & SIMULATE",
         "log_loaded": "✅ Лог телеметрії успішно завантажено!",
         "demo_log": "ℹ️ Використовується демо-лог польоту.",
@@ -379,15 +379,15 @@ TRANSLATIONS = {
         "availability_target": "Ціль: >98.0%",
         "continuity_target": "Ціль: >99.0%",
         "integrity_target": "Ціль: >99.5%",
-        "availability_help": "Відсоток часу, протягом якого C2-канал підключений та готовий до передачі даних.",
+        "availability_help": "Кількість унікальних повідомлень відносно очікуваної за заданої частоти.",
         "continuity_help": "Ймовірність збереження з'єднання без незапланованих розривів чи збоїв хендоверу під час місії.",
         "integrity_help": "Частка пакетів, доставлених вчасно (затримка ≤ L_max), без втрат та спотворень.",
-        "latency_help": "95-й перцентиль затримки. 95% пакетів доставлені швидше за вказаний час.",
+        "latency_help": "95-й перцентиль різниць часових міток після віднімання базового зсуву.",
         "tab_analysis": "📊 Ботлнек-Аналіз та Графіки",
         "tab_sensitivity": "🔬 Аналіз Чутливості (Sensitivity)",
         "tab_telemetry": "🗺️ Лог та Маршрут Місії",
         "tab_monte_carlo": "🎲 Симуляція Монте-Карло",
-        "latency_distribution": "Розподіл затримок мережі (End-to-End Latency)",
+        "latency_distribution": "Розподіл затримки після корекції базового зсуву",
         "latency_xlabel": "Затримка (мс)",
         "latency_ylabel": "Кількість пакетів",
         "threshold_annotation": "Поріг U-space ({} мс)",
@@ -406,7 +406,7 @@ TRANSLATIONS = {
     "English": {
         "language_selector": "🌐 Language / Мова",
         "main_header": "🛸 U-space C2 Technical Readiness Screening Tool",
-        "sub_header": "B2B pre-flight express diagnostics and C2-link bottleneck analysis for UAS (Regulation EU 2021/664)",
+        "sub_header": "Telemetry measurements compared with the selected scenario criteria.",
         "sidebar_header": "⚙️ Input Parameters and Scenario",
         "file_upload": "📁 Upload Telemetry Log (CSV)",
         "network_preset": "⚡ Network Standard Preset",
@@ -414,7 +414,7 @@ TRANSLATIONS = {
         "gnss_mode": "🛰️ Satellite Navigation Mode (GNSS)",
         "preset_none": "-- Select Preset --",
         "sail_class": "SORA 2.5 Risk Class (SAIL)",
-        "latency_threshold": "Regulatory Latency Threshold L_threshold (ms)",
+        "latency_threshold": "Scenario Latency Threshold L_threshold (ms)",
         "run_button": "▶ РОЗРАХУВАТИ ТА СИМУЛЮВАТИ / CALCULATE & SIMULATE",
         "log_loaded": "✅ Telemetry log successfully loaded!",
         "demo_log": "ℹ️ Using demo flight log.",
@@ -433,15 +433,15 @@ TRANSLATIONS = {
         "availability_target": "Target: >98.0%",
         "continuity_target": "Target: >99.0%",
         "integrity_target": "Target: >99.5%",
-        "availability_help": "Percentage of operational time during which the C2 link is connected and ready for data transmission.",
+        "availability_help": "Unique messages relative to the number expected at the selected rate.",
         "continuity_help": "Probability of maintaining the link without unintended terminations or handover failures during the mission.",
         "integrity_help": "Ratio of packets delivered within deadline (latency ≤ L_max), without loss or corruption.",
-        "latency_help": "95th percentile latency. 95% of packets were delivered faster than this duration.",
+        "latency_help": "95th percentile of timestamp differences after baseline correction.",
         "tab_analysis": "📊 Bottleneck Analysis & Charts",
         "tab_sensitivity": "🔬 Sensitivity Analysis",
         "tab_telemetry": "🗺️ MAP Log & Mission Route",
         "tab_monte_carlo": "🎲 Monte Carlo Simulation",
-        "latency_distribution": "Network Latency Distribution (End-to-End)",
+        "latency_distribution": "Delay distribution after baseline correction",
         "latency_xlabel": "Latency (ms)",
         "latency_ylabel": "Packet Count",
         "threshold_annotation": "U-space Threshold ({} ms)",
@@ -554,7 +554,7 @@ PRESET_EXPLANATIONS_SHORT = {
         "qa_list": [
             {
                 "q": "❓ Чому затримка L_threshold = 500 мс?",
-                "a": "Сумарний часовий бюджет U-space (End-to-End) становить 1.0 с (Art. 13 EU 2021/664). 500 мс виділяється на C2-канал, а інші 500 мс — на серверну обробку та генерацію alerts."
+                "a": "500 мс — авторський поріг профілю BVLOS Urban Canyon для P95 після корекції базового зсуву."
             },
             {
                 "q": "❓ Чому частота телеметрії f_up = 2.5 Гц?",
@@ -566,7 +566,7 @@ PRESET_EXPLANATIONS_SHORT = {
             },
             {
                 "q": "❓ Чому клас ризику SAIL III-IV (Medium Risk)?",
-                "a": "Польоти над містом належать до Medium Risk за SORA 2.5, що вимагає підвищених ваг для затримки та цілісності (OSO#06)."
+                "a": "В авторському профілі обрано SAIL III–IV із порогом індексу 90%. Усі чотири ваги дорівнюють 0,25."
             }
         ]
     },
@@ -659,12 +659,12 @@ PRESET_EXPLANATIONS_SHORT = {
 PRESET_EXPLANATIONS_FULL = {
     "BVLOS Urban Canyon (Delivery / Dense VLL)": {
         "title": "📚 Інженерно-нормативний розбір: BVLOS Urban Canyon (Delivery / Dense VLL)",
-        "intro": "Сценарій описує польоти БАС поза межами прямої видимості в умовах щільної міської забудови на малих висотах (Very Low Level airspace). Додаток оцінює відповідність телеметрії нормативним рамкам EASA та ASTM.",
+        "intro": "Профіль міської місії задає дослідницькі пороги для аналізу телеметрії.",
         "sections": [
             {
                 "question": "❓ Чому порогова затримка C2-каналу встановлена саме L_threshold = 500 мс?",
-                "answer": "Згідно зі ст. 13 Імплементаційного регламенту Комісії (EU) 2021/664 та розділу 6.2 стандарту ASTM F3548-21, сервіс моніторингу відповідності (Conformance Monitoring Service, CMS) повинен виявляти відхилення БАС від виділеного 4D-об'єму. Загальний допустимий часовий бюджет системи (End-to-End Latency) від борту до пульту USSP становить 1.0 с. Половинний поріг у 500 мс закладається на C2-канал зв'язку (Transmission Latency), щоб залишити 500 мс запасу на серверну екстраполяцію, розрахунок конфліктів та розсилку попереджень іншим учасникам руху.",
-                "normative": "Regulation (EU) 2021/664 (Art. 13), ASTM F3548-21 (Section 6.2), CORUS CONOPS Ed. 4"
+                "answer": "У профілі BVLOS Urban Canyon встановлено авторський поріг 500 мс для скоригованого P95. CORUS-XUAM-035 описує відображення інформації UTM, а CORUS-XUAM-050 — голосову ретрансляцію ATC.",
+                "normative": "Авторське налаштування профілю SCENARIO_PRESETS"
             },
             {
                 "question": "❓ Чому мінімальна частота оновлення телеметрії повинна бути f_up = 2.5 Гц?",
@@ -683,7 +683,7 @@ PRESET_EXPLANATIONS_FULL = {
             },
             {
                 "question": "🎯 Чому це критично для передпольотного тестування (що бачить оператор)?",
-                "answer": "Інструмент перевіряє завантажений лог телеметрії на відповідність вказаним Hard Constraints. Якщо фактичний лог має затримку P95 = 800 мс (> 500 мс) або частоту запису 1.5 Гц (< 2.5 Гц), система миттєво видає вердикт FAIL і вказує на точне 'вузьке місце' (Bottleneck Diagnostic). Це сигналізує операторові про необхідність збільшити частоту відправки телеметрії на борту або змінити 4G-модуль на 5G NR до вильоту.",
+                "answer": "Для цього профілю скоригований P95 понад 500 мс порушує обов’язковий критерій. У звіті зберігаються виміряне значення, поріг та обраний сценарій.",
                 "normative": "U-space C2 Technical Readiness Screening Methodology (KSE Thesis)"
             }
         ]
@@ -832,88 +832,48 @@ def validate_configuration():
 # -----------------------------------------------------------------------------
 # REQUIREMENT REGISTER & PROVENANCE METADATA
 # -----------------------------------------------------------------------------
+# Packet-log screening criteria. Values are fractions unless the unit is ms or %.
+# Roles: a failed gate gives FAIL; the aggregate determines PASS vs CONDITIONAL
+# only when every gate passes. Context rows document additional observations.
 REQUIREMENT_REGISTER = [
-    {
-        "id": "C2-AVA-001",
-        "title": "Доступність каналу C2 (End-to-end Availability)",
-        "source": "SESAR U-space CONOPS 4th ed. (2023), Appendix G, Table 4, REQ-DROC2OM-D21-PERF.0010, p.19",
-        "source_url": "https://www.sesarju.eu/node/4544",
-        "provenance": "Прескриптивна вимога SESAR CORUS-XUAM (U-space enabling framework)",
-        "parameter": "timestamp_board_ms, seq_id",
-        "metric_key": "availability",
-        "target_text": "A ≥ 99.3%",
-        "target_val": 0.993,
-        "type": "min",
-        "unit": "%"
-    },
-    {
-        "id": "C2-LAT-001",
-        "title": "Порогова затримка C2 (UTM Position Update Latency)",
-        "source": "SESAR U-space CONOPS 4th ed. (2023), CORUS-XUAM-035, p.281",
-        "source_url": "https://www.sesarju.eu/node/4544",
-        "provenance": "Прескриптивна вимога SESAR CORUS-XUAM для передачі позиції/треків/алертів",
-        "parameter": "timestamp_board_ms, timestamp_server_ms",
-        "metric_key": "l_p95",
-        "target_text": "P95 ≤ 1000 мс (базовий U-space поріг) АБО L_threshold сценарію",
-        "target_val": 1000.0,  # Може перевизначатися динамічно через scenario/network preset
-        "type": "max",
-        "unit": "мс"
-    },
-    {
-        "id": "C2-LAT-002",
-        "title": "Затримка релею голосу ATC через C2 (Voice Relay Latency)",
-        "source": "SESAR U-space CONOPS 4th ed. (2023), CORUS-XUAM-050, p.285",
-        "source_url": "https://www.sesarju.eu/node/4544",
-        "provenance": "Прескриптивна вимога для операцій у контрольованому повітряному просторі (SAIL III-IV+)",
-        "parameter": "timestamp_board_ms, timestamp_server_ms (у режимі voice relay)",
-        "metric_key": "l_p95_voice",
-        "target_text": "Voice latency ≤ 400 мс, Availability ≥ 99.998%",
-        "target_val": 400.0,
-        "type": "max",
-        "unit": "мс",
-        "applies_to": "SAIL III-IV (Medium Risk), SAIL V-VI (High Risk)"
-    },
-    {
-        "id": "C2-CON-001",
-        "title": "Часова безперервність (Continuity / Loss Probability)",
-        "source": "JARUS RLP Concept (2023), p.20, 'most stringent transaction' principle; "
-                  "аналог з SESAR U-space CONOPS CORUS-XUAM-009 (Tactical Geofencing) для SAIL III+",
-        "source_url": "https://jarus-rpas.org/wp-content/uploads/2023/06/jar_05_doc_rlp_concept_upgraded.pdf",
-        "provenance": "Інженерна вимога (SORA 2.5 Annex E OSO#06 не задає прямо для C2)",
-        "parameter": "timestamp_board_ms (t_gaps > 2.0s)",
-        "metric_key": "continuity",
-        "target_text": "C ≥ 99.0% (Low Risk), C ≥ 99.999% (High Risk, аналог tactical geofencing)",
-        "target_val": 0.99,
-        "type": "min",
-        "unit": "%"
-    },
-    {
-        "id": "C2-INT-001",
-        "title": "Цілісність каналу C2 (Integrity via Packet Error Rate)",
-        "source": "SESAR U-space CONOPS 4th ed. (2023), Appendix G, Table 4, REQ-DROC2OM-D21-PERF.0030, p.19",
-        "source_url": "https://www.sesarju.eu/node/4544",
-        "provenance": "Прескриптивна вимога SESAR CORUS-XUAM (PER ≤ 10⁻³ на інтерфейсі network/logical link)",
-        "parameter": "seq_id (proxy для PER через втрачені пакети)",
-        "metric_key": "c2_data_completeness",
-        "target_text": "I_data ≥ 99.9% (PER ≤ 10⁻³)",
-        "target_val": 0.999,
-        "type": "min",
-        "unit": "%"
-    },
-    {
-        "id": "NAV-FIX-001",
-        "title": "Придатність супутникового фіксу (GNSS Fix Quality)",
-        "source": "EASA Easy Access Rules for UAS (Consolidated version, ongoing updates); "
-                  "EUROCAE ED-269 для геофенсинга з GNSS",
-        "source_url": "https://www.easa.europa.eu/en/document-library/easy-access-rules",
-        "provenance": "Допоміжний навігаційний індикатор (не C2-показник; впливає на geo-caging quality)",
-        "parameter": "gnss_fix_type",
-        "metric_key": "i_gnss",
-        "target_text": "F_GNSS ≥ 95.0% (fix_type ≥ 3 = 3D fix)",
-        "target_val": 0.95,
-        "type": "min",
-        "unit": "%"
-    }
+    dict(id="C2-AVA-001", metric_key="availability", type="min", unit="fraction",
+         target_val=AVAILABILITY_TARGET, role="gate",
+         title=("Отримані повідомлення відносно очікуваних", "Received vs expected messages"),
+         source=("Авторська ціль для частки пакетів. Орієнтир 99,3% запозичено з GOF2.0, Appendix G, PERF.0010, де вимірюють доступність надання послуги.",
+                 "Author's packet-ratio target. The 99.3% reference in GOF2.0 Appendix G, PERF.0010 measures availability of service provision.")),
+    dict(id="C2-CON-001", metric_key="continuity", type="min", unit="fraction",
+         target_val=CONTINUITY_TARGET, role="gate",
+         title=("Частка часу поза тривалими інтервалами між записами", "Share of time outside long recording gaps"),
+         source=("Авторська ціль безперервності в часовому ряді (CONTINUITY_TARGET).",
+                 "Author's time-series continuity target (CONTINUITY_TARGET).")),
+    dict(id="C2-LAT-001", metric_key="l_p95", type="max", unit="ms",
+         target_val=LATENCY_TARGET_MS, role="gate",
+         title=("P95 затримки після корекції базового зсуву", "P95 delay after baseline correction"),
+         source=("Поріг обраного профілю", "Selected profile threshold")),
+    dict(id="C2-MIN-001", metric_key="r_min", type="min", unit="%",
+         target_val=R_C2_MIN_THRESHOLD_PCT, role="gate",
+         title=("Найнижча оцінка серед чотирьох компонентів", "Lowest of the four component scores"),
+         source=("Авторська нижня межа моделі (R_C2_MIN_THRESHOLD_PCT).",
+                 "Author's component floor (R_C2_MIN_THRESHOLD_PCT).")),
+    dict(id="C2-IDX-001", metric_key="r_linear", type="min", unit="%",
+         target_val=None, role="index",
+         title=("Зважений індекс готовності", "Weighted readiness index"),
+         source=("Авторська шкала для вибраного профілю SAIL (R_C2_THRESHOLDS_BY_SAIL).",
+                 "Author's scale for the selected SAIL profile (R_C2_THRESHOLDS_BY_SAIL).")),
+    dict(id="C2-INT-001", metric_key="c2_data_completeness", type="min", unit="fraction",
+         target_val=COMPLETENESS_TARGET, role="context",
+         title=("Повнота послідовності номерів пакетів", "Packet sequence completeness"),
+         source=("Авторська ціль повноти послідовності (COMPLETENESS_TARGET). PER потребує окремого вимірювання.",
+                 "Author's sequence completeness target (COMPLETENESS_TARGET). PER requires a separate measurement.")),
+    dict(id="NAV-FIX-001", metric_key="i_gnss", type="min", unit="fraction",
+         target_val=0.95, role="context",
+         title=("Частка записів із 3D-фіксацією або кращою", "Share of records with a 3D fix or better"),
+         source=("Авторський діагностичний поріг для gnss_fix_type ≥ 3.", "Author's diagnostic threshold for gnss_fix_type ≥ 3.")),
+    dict(id="C2-LAT-002", metric_key="l_p95_voice", type="max", unit="ms",
+         target_val=400.0, role="context",
+         title=("Максимальна затримка ретрансляції голосу ATC", "Maximum ATC voice relay delay"),
+         source=("CORUS-XUAM-050, Ed. 4: орієнтир лише для голосової ретрансляції ATC. Пакетний CSV не містить вимірювання голосу.",
+                 "CORUS-XUAM-050, Ed. 4: reference for ATC voice relay only. The packet CSV contains no voice measurement.")),
 ]
 
 # -----------------------------------------------------------------------------

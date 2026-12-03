@@ -5,6 +5,10 @@ import plotly.express as px
 import plotly.graph_objects as go
 import config
 import hashlib
+import json
+from io import BytesIO
+from pathlib import Path
+from radio_report import STATUS_COLUMNS, show_radio_session
 from scipy.stats import norm, beta as beta_dist, lognorm
 
 # -----------------------------------------------------------------------------
@@ -25,22 +29,8 @@ st.markdown(config.CUSTOM_CSS, unsafe_allow_html=True)
 if 'lang' not in st.session_state:
     st.session_state.lang = "Українська"
 
-if 'current_df' not in st.session_state:
-    st.session_state['current_df'] = None
-if 'file_id' not in st.session_state:
-    st.session_state['file_id'] = None
-
-if 'has_run' not in st.session_state:
-    st.session_state.has_run = False
-
-if 'results' not in st.session_state:
-    st.session_state.results = None
-
 if 'last_results' not in st.session_state:
-    st.session_state['last_results'] = None
-
-if 'last_file_hash' not in st.session_state:
-    st.session_state.last_file_hash = None
+    st.session_state.last_results = None
 
 if 'selected_network_idx' not in st.session_state:
     st.session_state.selected_network_idx = 0
@@ -193,7 +183,7 @@ sail_select = st.sidebar.selectbox(
     options=["SAIL I-II (Low Risk)", "SAIL III-IV (Medium Risk)", "SAIL V-VI (High Risk)"],
     index=st.session_state.get('selected_sail_idx', 1),
     key="sail_select",
-    help="Сценарний профіль вимог для дослідження. Визначає суворість порогів затримки та вагові коефіцієнти."
+    help="Дослідницький профіль задає поріг зваженого індексу. Усі чотири ваги дорівнюють 0,25."
 )
 st.session_state.selected_sail_idx = ["SAIL I-II (Low Risk)", "SAIL III-IV (Medium Risk)", "SAIL V-VI (High Risk)"].index(sail_select)
 
@@ -216,25 +206,16 @@ rng = np.random.default_rng(seed)
 st.sidebar.markdown("---")
 
 
-# Add these lines after line 22 (SESSION STATE INITIALIZATION section)
-if 'current_df' not in st.session_state:
-    st.session_state['current_df'] = None
-if 'last_uploaded_filename' not in st.session_state:
-    st.session_state['last_uploaded_filename'] = None
-
 # -----------------------------------------------------------------------------
 # DATA LOADING
 # -----------------------------------------------------------------------------
 @st.cache_data
-def load_data(file_path_or_buffer):
+def load_data(file_bytes):
     """Robust CSV loader with user-friendly error messages.
     Handles: empty files, wrong delimiter, bad encoding, missing columns.
-    FileNotFoundError is propagated up (не показуємо помилку — це dev fallback).
     """
     try:
-        df = pd.read_csv(file_path_or_buffer)
-    except FileNotFoundError:
-        raise  # propagate — обробляється у виклику (demo fallback)
+        df = pd.read_csv(BytesIO(file_bytes))
     except pd.errors.EmptyDataError:
         st.error("❌ Помилка зчитування CSV: файл порожній або містить лише заголовки.")
         st.stop()
@@ -258,68 +239,68 @@ def load_data(file_path_or_buffer):
     return df
 
 if uploaded_file is not None:
-    current_file_id = f"{uploaded_file.name}_{uploaded_file.size}"
-    if current_file_id != st.session_state['file_id']:
-        # Це новий файл
-        st.session_state['file_id'] = current_file_id
-        st.session_state['current_df'] = load_data(uploaded_file)
-        st.session_state['last_results'] = None # Скидаємо старі результати
-        st.sidebar.success(t["log_loaded"])
-    df = st.session_state['current_df']
+    dataset_name = uploaded_file.name
+    file_bytes = uploaded_file.getvalue()
 else:
-    if st.session_state['current_df'] is None:
-        try:
-            df = load_data("flight_telemetry_log.csv")
-            st.session_state['current_df'] = df
-            st.sidebar.info(t["demo_log"])
-        except FileNotFoundError:
-            # Welcome screen: показуємо вимоги до CSV
-            st.markdown("## 👋 Ласкаво просимо до U-space C2 Screening Tool")
-            st.info(
-                "**Крок 1.** Завантажте CSV-файл телеметрії у лівій панелі: "
-                "«📁 Завантажити лог телеметрії»."
-            )
+    dataset_name = "flight_telemetry_log.csv"
+    try:
+        file_bytes = Path(dataset_name).read_bytes()
+    except FileNotFoundError:
+        # Welcome screen: показуємо вимоги до CSV
+        st.markdown("## 👋 Ласкаво просимо до U-space C2 Screening Tool")
+        st.info(
+            "**Крок 1.** Завантажте CSV-файл телеметрії у лівій панелі: "
+            "«📁 Завантажити лог телеметрії»."
+        )
 
-            with st.expander("📋 Вимоги до структури CSV-файлу", expanded=True):
-                st.markdown("""
-                CSV-файл має містити такі обов'язкові колонки:
+        with st.expander("📋 Вимоги до структури CSV-файлу", expanded=True):
+            st.markdown("""
+            CSV-файл має містити такі обов'язкові колонки:
 
-                | Колонка | Тип | Опис |
-                |---|---|---|
-                | `timestamp_board_ms` | int (мс) | Часова позначка на борту (моноклон. зростає) |
-                | `timestamp_server_ms` | int (мс) | Часова позначка на USSP-сервері |
-                | `seq_id` | int | Послідовний номер пакета телеметрії |
-                | `lat` | float | Широта (WGS-84) |
-                | `lon` | float | Довгота (WGS-84) |
-                | `alt` | float (м) | Висота над рівнем моря |
-                | `gnss_fix_type` | int | Тип GNSS-фіксу (2=2D, 3=3D, 4=RTK) |
+            | Колонка | Тип | Опис |
+            |---|---|---|
+            | `timestamp_board_ms` | int (мс) | Часова позначка на борту |
+            | `timestamp_server_ms` | int (мс) | Часова позначка приймача |
+            | `seq_id` | int | Послідовний номер пакета телеметрії |
 
-                **Формат:**
-                - Роздільник: **кома** (`,`)
-                - Кодування: **UTF-8**
-                - Мінімальна тривалість логу: **10 секунд**
-                - Немає порожніх рядків або дублікатів `seq_id`
-                """)
+            Додаткові поля: `lat`, `lon`, `alt_m`, `gnss_fix_type`.
+            Для журналу станів радіолінії підтримуються `time`, `airLinkStatus` та `groundLinkStatus`.
 
-            with st.expander("💡 Звідки взяти такий CSV?"):
-                st.markdown("""
-                Ви можете отримати телеметрію MAVLink з бортового автопілоту (PX4, ArduPilot):
+            **Формат:**
+            - Роздільник: **кома** (`,`)
+            - Кодування: **UTF-8**
+            - Мінімальна тривалість логу: **10 секунд**
+            - Немає порожніх рядків або дублікатів `seq_id`
+            """)
 
-                1. **З логу польоту (.tlog / .ulg / .bin):** конвертувати у CSV через
-                   [MAVLink-router](https://github.com/mavlink-router/mavlink-router),
-                   [pymavlink](https://github.com/ArduPilot/pymavlink), або
-                   [Mission Planner](https://ardupilot.org/planner/).
-                2. **З live-стріму:** запустити скрипт-логер під час польоту, який
-                   зберігає MAVLink `GLOBAL_POSITION_INT` та `HEARTBEAT` у CSV.
-                3. **Тестовий приклад:** використайте наш конвертер MAVLink→CSV
-                   (у репозиторії проєкту).
-                """)
+        with st.expander("💡 Звідки взяти такий CSV?"):
+            st.markdown("""
+            Ви можете отримати телеметрію MAVLink з бортового автопілоту (PX4, ArduPilot):
 
-            st.stop()
-        except Exception:
-            st.error("❌ Непередбачена помилка при завантаженні demo-файлу. Завантажте свій CSV.")
-            st.stop()
-    df = st.session_state['current_df']
+            1. **З логу польоту (.tlog / .ulg / .bin):** конвертувати у CSV через
+               [MAVLink-router](https://github.com/mavlink-router/mavlink-router),
+               [pymavlink](https://github.com/ArduPilot/pymavlink), або
+               [Mission Planner](https://ardupilot.org/planner/).
+            2. **З live-стріму:** запустити скрипт-логер під час польоту, який
+               зберігає MAVLink `GLOBAL_POSITION_INT` та `HEARTBEAT` у CSV.
+            3. **Тестовий приклад:** використайте наш конвертер MAVLink→CSV
+               (у репозиторії проєкту).
+            """)
+
+        st.stop()
+    except OSError as exc:
+        st.error(str(exc))
+        st.stop()
+    st.sidebar.info(t["demo_log"])
+
+df = load_data(file_bytes)
+dataset_hash = hashlib.sha256(file_bytes).hexdigest()
+if uploaded_file is not None:
+    st.sidebar.success(t["log_loaded"])
+
+if {"time", *STATUS_COLUMNS}.issubset(df.columns) and not set(config.REQUIRED_COLUMNS).issubset(df.columns):
+    show_radio_session(df, dataset_name, dataset_hash, lang_code)
+    st.stop()
 
 # -----------------------------------------------------------------------------
 # DATA VALIDATION
@@ -403,11 +384,6 @@ def compute_metrics(df, l_threshold_ms, f_up, sail_level, gnss_mode):
     delta_time = df['timestamp_board_ms'].iloc[-1] - df['timestamp_board_ms'].iloc[0]
     if delta_time <= 0:
         return None
-
-    # 1. Log metadata: SHA-256 Hash and time window
-    # 1. SHA-256 Hash файлу/лог-даних
-    log_bytes = df.to_csv(index=False).encode('utf-8')
-    dataset_hash = hashlib.sha256(log_bytes).hexdigest()[:16]
 
     # 2. Обсяг та часове вікно
     sample_count = len(df)
@@ -511,7 +487,7 @@ def compute_metrics(df, l_threshold_ms, f_up, sail_level, gnss_mode):
     raw_min = float(raw_lat.min())
     delay_passed = bool(neg_lat_count == 0)
     if delay_passed:
-        chk004_details = "Часові позначки сервера та борту узгоджени"
+        chk004_details = "Від’ємних різниць часових міток не виявлено"
     else:
         chk004_details = (
             f"Виявлено {neg_lat_count} від'ємних затримок (min raw = {raw_min:.0f} мс). "
@@ -576,22 +552,19 @@ def compute_metrics(df, l_threshold_ms, f_up, sail_level, gnss_mode):
     }
     R_C2_min_component = min(_component_map, key=_component_map.get)
 
-    # 10. Store results in session state
-    if st.session_state.get('last_results') is None:
-        st.session_state['last_results'] = {}
-    st.session_state['last_results'].update({
-        "dataset_hash": dataset_hash,
+    return {
         "sample_count": sample_count,
+        "expected_count": n_expected,
+        "unique_count": n_valid,
         "duration_s": duration_s,
         "time_window_str": time_window_str,
         "sanity_results": sanity_results,
         "r_linear": r_linear * 100.0,
         "r_geom": r_geom * 100.0,
         "r_min": r_min * 100.0,
-        "f_L_norm": f_L
-    })
-
-    return {
+        "f_L_norm": f_L,
+        "board_start_ms": float(t_start_ms),
+        "board_end_ms": float(t_end_ms),
         'availability': availability,
         'continuity': continuity,
         'f_L': f_L,
@@ -625,7 +598,20 @@ run_btn = st.sidebar.button(
     width='stretch'
 )
 
+run_inputs = {
+    "dataset_hash": dataset_hash,
+    "dataset_name": dataset_name,
+    "scenario": selected_scenario_preset if selected_scenario_preset in config.SCENARIO_PRESETS else None,
+    "network": selected_network_preset if selected_network_preset in config.NETWORK_PRESETS else None,
+    "l_threshold_ms": l_threshold_ms,
+    "f_up_hz": f_up,
+    "sail_level": sail_level,
+    "gnss_mode": gnss_mode,
+    "seed": seed,
+}
+
 if run_btn:
+    st.session_state.last_results = None
     try:
         results = compute_metrics(df, l_threshold_ms, f_up, sail_level, gnss_mode)
     except ValueError as exc:
@@ -633,10 +619,11 @@ if run_btn:
         st.stop()
 
     if results is not None:
-        st.session_state.results = results
-        st.session_state.has_run = True
-        st.session_state.last_file_hash = hash(uploaded_file.getvalue()) if uploaded_file else hash(str(df))
-        st.session_state['last_results'] = results
+        results["inputs"] = run_inputs
+        results["dataset_hash"] = dataset_hash
+        st.session_state.last_results = results
+        for key in ("reviewer", "review_notes", "review_norms", "review_window", "review_seed"):
+            st.session_state.pop(key, None)
     else:
         st.error("Неможливо розрахувати метрики. Перевірте вхідні дані.")
         st.stop()
@@ -660,31 +647,10 @@ if st.session_state.get('show_docs', False):
 # -----------------------------------------------------------------------------
 # EXECUTION GUARD: RESULTS ARE SHOWN ONLY AFTER THE BUTTON IS CLICKED
 # -----------------------------------------------------------------------------
-if st.session_state.get('last_results') is not None:
-    results = st.session_state['last_results']
-elif not st.session_state.get('has_run', False):
-    st.info(
-        "👈 Налаштуйте вхідні параметри або оберіть пресети у бічній панелі та "
-        "натисніть кнопку [▶ РОЗРАХУВАТИ ТА СИМУЛЮВАТИ], щоб розпочати діагностику."
-    )
-    st.stop()
-
-# Only show log change warning if there are actual calculation results
-if st.session_state.get('last_results') is not None and st.session_state.get('last_file_hash') != (
-    hash(uploaded_file.getvalue()) if uploaded_file else hash(str(df))
-):
-    st.warning(
-        "⚠️ Лог телеметрії змінився. Натисніть кнопку "
-        "[▶ РОЗРАХУВАТИ ТА СИМУЛЮВАТИ] для перерахунку метрик."
-    )
-    st.stop()
-
-results = st.session_state.get('results')
-if results is None:
-    st.error(
-        "Результати обчислень відсутні. Натисніть кнопку "
-        "[▶ РОЗРАХУВАТИ ТА СИМУЛЮВАТИ] для розрахунку."
-    )
+results = st.session_state.last_results
+if results is None or results["inputs"] != run_inputs:
+    st.info("Натисніть «Розрахувати» для поточного файлу й параметрів."
+            if lang_code == "ua" else "Calculate results for the current file and settings.")
     st.stop()
 
 # -----------------------------------------------------------------------------
@@ -709,34 +675,75 @@ l_threshold_ms = results['l_threshold_ms']
 f_up = results['f_up']
 sail_level = results['sail_level']
 
-# Determine constraint violations
-constraint_violations = []
-if availability < config.AVAILABILITY_TARGET:
-    constraint_violations.append(f"Доступність: {availability*100:.1f}% < {config.AVAILABILITY_TARGET*100}%")
-if continuity < config.CONTINUITY_TARGET:
-    constraint_violations.append(f"Безперервність: {continuity*100:.1f}% < {config.CONTINUITY_TARGET*100}%")
-if l_p95 > l_threshold_ms:
-    constraint_violations.append(f"Затримка P95: {l_p95:.1f}мс > {l_threshold_ms}мс")
-
-# Hard constraint: R_C2_min (RLP-strict floor per JARUS RLP p.20 "most stringent")
-if R_C2_min_pct < config.R_C2_MIN_THRESHOLD_PCT:
-    constraint_violations.append(
-        f"R_C2_min = {R_C2_min_pct:.1f}% < {config.R_C2_MIN_THRESHOLD_PCT:.0f}% "
-        f"(worst component: {R_C2_min_component}) — JARUS RLP min-consensus floor"
-    )
-
-
-# SAIL-specific R_C2 pass threshold (differentiated per SORA 2.5 Annex E OSO#06 assurance level)
+ua = lang_code == "ua"
+lang_idx = 0 if ua else 1
+inputs = results["inputs"]
+scenario = inputs["scenario"] or ("Без профілю місії" if ua else "No mission preset")
+scope = f"{scenario} · {sail_level}"
+if inputs["network"] and not inputs["scenario"]:
+    scope += f" · {inputs['network']}"
 r_c2_threshold = config.get_r_c2_threshold(sail_level)
-
-# Determine overall status
-if constraint_violations:
-    status = config.STATUS_FAIL
-else:
-    if R_C2_pct >= r_c2_threshold:
-        status = config.STATUS_PASS
+requirement_results = []
+for req in config.REQUIREMENT_REGISTER:
+    key = req["metric_key"]
+    value = results.get(key)
+    limit = req["target_val"]
+    source = req["source"][lang_idx]
+    measure = req["title"][lang_idx]
+    if key == "i_gnss" and "gnss_fix_type" in df:
+        value = (df["gnss_fix_type"] >= 3).mean()
+    elif key == "r_linear":
+        limit = r_c2_threshold
+    elif key == "l_p95":
+        limit = l_threshold_ms
+        if inputs["scenario"]:
+            source = ("Авторський профіль місії · " if ua else "Author's mission preset · ") + inputs["scenario"]
+        elif inputs["network"]:
+            source = ("Авторський мережевий профіль · " if ua else "Author's network preset · ") + inputs["network"]
+        else:
+            source = "Параметр оператора · повзунок затримки" if ua else "Operator setting · latency slider"
+    elif key == "availability":
+        measure += f" ({results['unique_count']}/{results['expected_count']}, {f_up:g} Hz)"
+    elif key == "continuity":
+        measure += f" (Δt > {config.MIN_OUTAGE_GAP_S:g} s)"
+    if value is None or pd.isna(value):
+        verdict = "NOT ASSESSABLE"
+        value = None
     else:
-        status = config.STATUS_CONDITIONAL
+        value = float(value)
+        passed = value <= limit if req["type"] == "max" else value >= limit
+        verdict = "PASS" if passed else "FAIL"
+    requirement_results.append(dict(id=req["id"], measurement=measure, value=value,
+                                    limit=limit, comparison=req["type"], unit=req["unit"],
+                                    verdict=verdict, source=source, scenario=scope, role=req["role"]))
+
+
+def display_value(row, field):
+    number = row[field]
+    if number is None:
+        return "немає вимірювання" if ua else "no measurement"
+    if row["unit"] == "fraction":
+        number *= 100
+    unit = ("мс" if ua else "ms") if row["unit"] == "ms" else "%"
+    return f"{number:.3f}".rstrip("0").rstrip(".") + " " + unit
+
+
+def comparison_text(row):
+    operator = "≤" if row["comparison"] == "max" else "≥"
+    threshold = "поріг" if ua else "limit"
+    return f"{row['measurement']} — **{display_value(row, 'value')}** ({threshold} {operator} {display_value(row, 'limit')})"
+
+
+gates = [row for row in requirement_results if row["role"] == "gate"]
+failed_gates = [row for row in gates if row["verdict"] == "FAIL"]
+index_row = next(row for row in requirement_results if row["role"] == "index")
+constraint_violations = [comparison_text(row).replace("**", "") for row in failed_gates]
+if failed_gates:
+    status = config.STATUS_FAIL
+elif index_row["verdict"] == "PASS":
+    status = config.STATUS_PASS
+else:
+    status = config.STATUS_CONDITIONAL
 
 col_status, col_verdict = st.columns([1, 2])
 with col_status:
@@ -756,69 +763,49 @@ with col_status:
     _r_c2_min_delta = R_C2_min_pct - config.R_C2_MIN_THRESHOLD_PCT
     _r_c2_min_delta_str = f"{_r_c2_min_delta:+.1f}% від floor {config.R_C2_MIN_THRESHOLD_PCT:.0f}% ({R_C2_min_component})"
     st.metric(
-        label="R_C2_min (RLP-strict)",
+        label="R_C2_min",
         value=f"{R_C2_min_pct:.1f}%",
         delta=_r_c2_min_delta_str,
         delta_color="normal",
-        help="Min-consensus verdict per JARUS RLP p.20 'most stringent transaction' principle. "
-             "Reveals the worst-performing component. Absolute floor 70% (unfit for purpose)."
+        help="Minimum of four component scores. "
+             "Reveals the worst-performing component. Author-defined threshold."
     )
 with col_verdict:
     st.markdown(f"### {t['verdict_header']}")
     
-    # Display status badge and constraint violations
-    if status == config.STATUS_PASS:
-        st.success(status)
-    elif status == config.STATUS_CONDITIONAL:
-        st.warning(status)
-    elif status == config.STATUS_FAIL:
-        if constraint_violations:
-            # Display red FAIL block with the list of detected violations
-            error_msg = f"**{status}**\n\n🚨 **Виявлені критичні порушення (Hard Constraints):**\n"
-            for violation in constraint_violations:
-                error_msg += f"- {violation}\n"
-            st.error(error_msg)
-        else:
-            st.error(status)
+    st.write(scope)
+    if failed_gates:
+        st.error(f"FAIL · {len(failed_gates)} / {len(gates)} " +
+                 ("обов’язкових критеріїв порушено" if ua else "mandatory criteria failed"))
+        for row in failed_gates:
+            st.markdown(comparison_text(row))
+            st.caption(row["source"])
     else:
-        st.info(status)
+        if status == config.STATUS_PASS:
+            st.success("PASS · " + ("Усі обов’язкові критерії та індекс у межах профілю."
+                                    if ua else "All mandatory checks and the index meet the profile."))
+        else:
+            st.warning("CONDITIONAL · " + ("Обов’язкові критерії виконано, індекс нижчий за поріг."
+                                           if ua else "Mandatory checks passed; the index is below its threshold."))
+        st.markdown(comparison_text(index_row))
+        st.caption(index_row["source"])
+    with st.expander("Підстави підсумкового висновку" if ua else "Overall decision criteria"):
+        for row in [*gates, index_row]:
+            st.markdown(f"**{row['verdict']}** · {comparison_text(row)}")
+            st.caption(row["source"])
+    st.caption("Висновок стосується завантаженого журналу за вибраних параметрів."
+               if ua else "This decision applies to the uploaded log and the selected settings.")
 
 st.markdown("---")
 
-# Key Indicators KPI Row
-kpi1, kpi2, kpi3, kpi4, kpi5 = st.columns(5)
-
-# Dynamic threshold highlighting with green/red badges
-# delta_color="normal": Streamlit сам робить + → зелений ↑, − → червоний ↓
-_avail_ok = availability >= config.AVAILABILITY_TARGET
-availability_delta = f"{config.AVAILABILITY_TARGET*100:.1f}%" if _avail_ok else f"-{config.AVAILABILITY_TARGET*100:.1f}%"
-availability_color = "normal"
-
-_cont_ok = continuity >= config.CONTINUITY_TARGET
-continuity_delta = f"{config.CONTINUITY_TARGET*100:.1f}%" if _cont_ok else f"-{config.CONTINUITY_TARGET*100:.1f}%"
-continuity_color = "normal"
-
-_compl_ok = c2_data_completeness >= config.COMPLETENESS_TARGET
-completeness_delta = f"{config.COMPLETENESS_TARGET*100:.1f}%" if _compl_ok else f"-{config.COMPLETENESS_TARGET*100:.1f}%"
-completeness_color = "normal"
-
-_lat_ok = l_p95 <= l_threshold_ms
-latency_delta = f"{l_threshold_ms} ms" if _lat_ok else f"-{l_threshold_ms} ms"
-latency_color = "normal"
-
-_gnss_ok = f_gnss >= 1.0
-gnss_delta = "100%" if _gnss_ok else "-100%"
-gnss_color = "normal"
-
-kpi1.metric(t["availability"], f"{availability*100:.2f}%", availability_delta, delta_color=availability_color, help=t["availability_help"])
-kpi2.metric(t["continuity"], f"{continuity*100:.2f}%", continuity_delta, delta_color=continuity_color, help=t["continuity_help"])
-kpi3.metric("C2 Data Completeness", f"{c2_data_completeness*100:.2f}%", completeness_delta, delta_color=completeness_color, help="Частка отриманих пакетів відносно очікуваних")
-kpi4.metric(t["latency"], f"{l_p95:.1f} ms", latency_delta, delta_color=latency_color, help=t["latency_help"])
-kpi5.metric("PNT GNSS Fix Compliance", f"{f_gnss*100:.2f}%", gnss_delta, delta_color=gnss_color, help="Відсоток RTK/3D фіксів")
-
-# Add captions with normative sources
-st.caption("Engineering Target / SORA 2.5")
-
+# Keep the overview units and descriptions consistent with the evidence record.
+overview = [row for row in requirement_results if row["id"] in
+            ("C2-AVA-001", "C2-CON-001", "C2-INT-001", "C2-LAT-001")]
+overview_columns = st.columns(len(overview) + 1)
+for col, row in zip(overview_columns, overview):
+    col.metric(row["measurement"], display_value(row, "value"), help=row["source"])
+overview_columns[-1].metric("GNSS · " + inputs["gnss_mode"],
+                            f"{f_gnss * 100:.1f} %" if "gnss_fix_type" in df else "—")
 st.markdown("---")
 
 # -----------------------------------------------------------------------------
@@ -829,7 +816,7 @@ tab_summary, tab_sensitivity, tab_monte_carlo, tab_telemetry, tab_matrix, tab_do
     t["tab_sensitivity"],
     t["tab_monte_carlo"],
     t["tab_telemetry"],
-    "📋 Requirement Traceability & Evidence",
+    "📋 Критерії та звіт" if ua else "📋 Criteria and evidence",
     "📚 Довідник U-space"
 ])
 
@@ -1013,9 +1000,9 @@ with tab_telemetry:
 
 with tab_matrix:
     st.header("📋 Матриця простежуваності вимог та доказів (Requirement Traceability & Evidence Record)")
-    st.caption("Рівень B: Автоматична верифікація відповідності телеметрії нормативним вимогам Regulation (EU) 2021/664, ASTM F3548-21 та SORA 2.5 із фіксацією провінансу (Provenance) та формуванням доказового звіту.")
+    st.caption(scope)
     
-    res = st.session_state['last_results']
+    res = results
     
     # ---------------------------------------------------------------------
     # БЛОК 1: EVIDENCE METADATA & DATA SANITY REPORT
@@ -1030,63 +1017,38 @@ with tab_matrix:
     st.caption(f"🗓️ **Часове вікно**: {res.get('time_window_str', 'N/A')}")
     
     # Таблиця Control Checks
-    sanity_list = res.get("sanity_results", [])
-    if sanity_list:
-        sanity_df = pd.DataFrame(sanity_list)
-        sanity_df['Статус'] = sanity_df['passed'].apply(lambda x: "🟢 PASSED" if x else "🔴 FAILED")
-        sanity_df_display = sanity_df[['id', 'name', 'Статус', 'details']].rename(columns={
-            'id': 'ID перевірки', 'name': 'Назва Control Check', 'details': 'Результат та деталі'
-        })
-        st.dataframe(sanity_df_display, use_container_width=True, hide_index=True)
-    
+    quality_rules = {
+        "CHK-001": ("Кількість зменшень мітки часу борту = 0", "Decreasing board timestamps = 0"),
+        "CHK-002": ("Дублікати seq_id = 0", "Duplicate seq_id count = 0"),
+        "CHK-003": ("Тривалість ≥ 10 с", "Duration ≥ 10 s"),
+        "CHK-004": ("Від’ємні різниці часових міток = 0", "Negative timestamp differences = 0"),
+        "CHK-005": (f"Відхилення від {f_up:g} Гц ≤ 50%", f"Deviation from {f_up:g} Hz ≤ 50%"),
+    }
+    check_values = [int(df["timestamp_board_ms"].diff().lt(0).sum()), int(df["seq_id"].duplicated().sum()),
+                    res["duration_s"], int((df["timestamp_server_ms"] < df["timestamp_board_ms"]).sum()),
+                    abs(len(df) / res["duration_s"] - f_up) / f_up * 100]
+    quality_source = "Авторські перевірки якості вхідного CSV" if ua else "Author's input CSV quality rules"
+    quality = []
+    for check, value, unit in zip(res["sanity_results"], check_values, ["count", "count", "s", "count", "%"]):
+        quality.append(dict(**check, measurement=quality_rules[check["id"]][lang_idx], value=value,
+                            unit=unit, source=quality_source, scenario=scope))
+    st.caption(f"{quality_source} · {scope}")
+    st.table(pd.DataFrame([{
+        "ID": c["id"], ("Умова" if ua else "Check"): c["measurement"],
+        ("Значення" if ua else "Value"): f"{c['value']:.3f}".rstrip("0").rstrip("."),
+        ("Статус" if ua else "Status"): "PASS" if c["passed"] else "FAIL"
+    } for c in quality]))
+
+    st.subheader("2. Критерії оцінювання" if ua else "2. Screening criteria")
+    st.caption(scope)
+    roles = {"gate": ("Обов’язковий критерій", "Mandatory criterion"),
+             "index": ("Поріг індексу після обов’язкових перевірок", "Index threshold after mandatory checks"),
+             "context": ("Додаткова діагностика", "Additional diagnostic")}
+    for row in requirement_results:
+        st.markdown(f"**{row['verdict']}** · {comparison_text(row)}")
+        st.caption(f"{row['id']} · {roles[row['role']][lang_idx]} · {row['source']}")
     st.markdown("---")
-    
-    # ---------------------------------------------------------------------
-    # БЛОК 2: REQUIREMENT TRACEABILITY MATRIX
-    # ---------------------------------------------------------------------
-    st.subheader("2. Матриця простежуваності нормативних вимог (Traceability Matrix)")
-    
-    matrix_rows = []
-    for req in config.REQUIREMENT_REGISTER:
-        val = res.get(req["metric_key"], 0.0)
-        
-        # Визначення статусів і порогів
-        if req["id"] == "C2-LAT-001":
-            target_limit = res["l_threshold_ms"]
-            passed = (val <= target_limit)
-            val_str = f"{val:.1f} мс"
-            target_str = f"≤ {target_limit:.0f} мс"
-        elif req["id"] == "NAV-FIX-001" and 'gnss_fix_type' not in df.columns:
-            passed = None
-            val_str = "N/A"
-            target_str = req["target_text"]
-        else:
-            target_limit = req["target_val"]
-            passed = (val >= target_limit)
-            val_str = f"{val*100:.2f}%"
-            target_str = req["target_text"]
-        
-        if passed is True:
-            verdict = "🟢 PASS"
-        elif passed is False:
-            verdict = "🔴 FAIL"
-        else:
-            verdict = "⚪ NOT ASSESSABLE"
-            
-        matrix_rows.append({
-            "Req ID": req["id"],
-            "Назва вимоги": req["title"],
-            "Джерело & Статус норми (Provenance)": f"{req['source']} — {req['provenance']}",
-            "Поле CSV": req["parameter"],
-            "Нормативний поріг": target_str,
-            "Фактичне значення": val_str,
-            "Вердикт": verdict
-        })
-    
-    st.table(pd.DataFrame(matrix_rows))
-    
-    st.markdown("---")
-    
+
     # ---------------------------------------------------------------------
     # БЛОК 3: AGGREGATION MODEL COMPARISON
     # ---------------------------------------------------------------------
@@ -1146,13 +1108,13 @@ with tab_matrix:
     
     rev_col1, rev_col2 = st.columns(2)
     with rev_col1:
-        reviewer_name = st.text_input("ПІБ відповідального інженера / рецензента USSP:", value="Оператор БАС / Інженер C2")
-        review_notes = st.text_area("Інженерні коментарі та особливі умови:", value="Попередній скринінг виконано успішно. Лог підтверджує відсутність критичних завад.")
+        reviewer_name = st.text_input("ПІБ відповідального інженера / рецензента USSP:", key="reviewer")
+        review_notes = st.text_area("Інженерні коментарі та особливі умови:", key="review_notes")
     with rev_col2:
         st.markdown("**Прийняті припущення (Accepted Assumptions):**")
-        st.checkbox("Звірено з нормативною базою EU Regulation 2021/664 Art. 13", value=True)
-        st.checkbox("Підтверджено придатність часового вікна та SHA-256 хешу логу", value=True)
-        st.checkbox("Монте-Карло симуляція виконана з фіксованим Random Seed", value=True)
+        st.checkbox("Звірено з нормативною базою EU Regulation 2021/664 Art. 13", key="review_norms")
+        st.checkbox("Підтверджено придатність часового вікна та SHA-256 хешу логу", key="review_window")
+        st.checkbox("Монте-Карло симуляція виконана з фіксованим Random Seed", key="review_seed")
         
         # Формування підписаного JSON-звіту для завантаження
         export_report = {
@@ -1160,7 +1122,21 @@ with tab_matrix:
             "reviewer": reviewer_name,
             "review_notes": review_notes,
             "dataset_hash": res.get("dataset_hash"),
-            "time_window": res.get("time_window_str"),
+            "dataset_name": dataset_name,
+            "sample_count": res["sample_count"],
+            "duration_s": res["duration_s"],
+            "board_start_ms": res["board_start_ms"],
+            "board_end_ms": res["board_end_ms"],
+            "time_window": res["time_window_str"],
+            "inputs": res["inputs"],
+            "status": status.split(" (", 1)[0],
+            "constraint_violations": constraint_violations,
+            "requirements": requirement_results,
+            "reviewer_confirmations": {
+                "regulatory_review": st.session_state.review_norms,
+                "log_window_and_hash": st.session_state.review_window,
+                "fixed_seed": st.session_state.review_seed,
+            },
             "metrics": {
                 "availability": res.get("availability"),
                 "continuity": res.get("continuity"),
@@ -1170,10 +1146,9 @@ with tab_matrix:
                 "R_geom_pct": res.get("r_geom"),
                 "R_min_pct": res.get("r_min")
             },
-            "control_checks": res.get("sanity_results")
+            "control_checks": quality
         }
         
-        import json
         report_json_bytes = json.dumps(export_report, ensure_ascii=False, indent=2).encode('utf-8')
         
         st.download_button(
