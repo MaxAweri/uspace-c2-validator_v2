@@ -64,6 +64,7 @@ TEXT = (r"cmd_reference|cmd_rationale|assurance_(operator|designer|moc|dvr|tc)_[
         r"|reviewer|review_notes|c2_requirement_text|sail_override_reason|lost_link_(manual|setting|crew)|c2_requirement_(basis|evidence|scope|review)_(monitor|environment|availability|lost_link|manual|receiver|updates)")
 BOOL = r"cmd_scope_[0-9a-f]{64}|zone_match_(capability|operating|other)_[0-9a-f]{64}|zone_gap_enabled_(capability|operating|other)|trial_enabled|mission_use_(control|updates|alert)|igrc_.*_scope|review_(norms|window|seed)"
 NUMBERS = {
+    "cmd_error_ms_[0-9a-f]{64}": (float, 0, None),
     "cmd_(doc|manual)_ms": (float, 0.001, None),
     "zone_(manual_)?limit_(capability|operating|other)": (float, 0.000001, None),
     "alert_limit_ms|recording_[0-9a-f]{64}_alert_ms": (float, 0, None),

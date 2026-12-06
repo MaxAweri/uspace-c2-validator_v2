@@ -51,6 +51,7 @@ class TestRecordingReport(TestCase):
         for case, verdict, observed in (
             ("01_delivery", "PASS", "4 / 4"),
             ("02_delivery_slow", "FAIL", "4 / 4"),
+            ("04_delivery_uncertain", "Невизначено через похибку", "4 / 4"),
             ("03_delivery_partial", "Бракує даних", "4 / 3"),
         ):
             with self.subTest(case=case):
@@ -70,6 +71,11 @@ class TestRecordingReport(TestCase):
                     self.assertIn("M3 на 280 мс", decision["Межа документа"])
                     self.assertIn("PASS", decision["Порівняльна межа оператора"])
                     self.assertIn("M3", decision["Перша дія"])
+                if case == "04_delivery_uncertain":
+                    self.assertIn("585–625", decision["Інтервал часу найповільнішої команди"])
+                    self.assertIn("148000", decision["Мітки команди й виконання"])
+                    self.assertIn("148605", decision["Мітки команди й виконання"])
+                    self.assertIn("PASS", decision["Порівняльна межа оператора"])
                 if case == "03_delivery_partial":
                     self.assertIn("M3", decision["Перша дія"])
 

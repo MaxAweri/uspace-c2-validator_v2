@@ -6,7 +6,7 @@ MOC = "https://www.easa.europa.eu/en/downloads/140814/en"
 COLUMNS = ["command_id", "command_sent_ms", "command_executed_ms"]
 
 
-def command_rows(frame, ua, confirmed, reference, documented, manual, rationale=''):
+def command_rows(frame, ua, confirmed, reference, documented, manual, rationale='', error_ms=None):
     def tr(uk, en):
         return uk if ua else en
 
@@ -39,8 +39,16 @@ def command_rows(frame, ua, confirmed, reference, documented, manual, rationale=
     unit = tr("мс", "ms")
     worst_id = None
     if end.count():
-        worst_id = ids.loc[delay.idxmax()]
+        worst = delay.idxmax()
+        worst_id = ids.loc[worst]
         add("Найдовший виміряний час", "Longest measured time", f"{worst_id} · {delay.max():g} {unit}")
+        add("Мітки команди й виконання", "Issue and execution timestamps",
+            f"{worst_id} · {events.at[worst, 'command_sent_ms']} → {events.at[worst, 'command_executed_ms']} {unit}")
+        if error_ms is not None:
+            low = max(0, delay.max() - error_ms)
+            high = delay.max() + error_ms
+            add("Інтервал часу найповільнішої команди", "Slowest command time interval",
+                f"{low:g}–{high:g} {unit} (±{error_ms:g} {unit})")
     actions = []
     if end.isna().any():
         missing = ids[end.isna()]
@@ -50,23 +58,38 @@ def command_rows(frame, ua, confirmed, reference, documented, manual, rationale=
     for limit, label in [(documented, ("Межа документа", "Document limit")), (manual, ("Порівняльна межа оператора", "Operator comparison limit"))]:
         if limit is None:
             continue
-        late = int(delay.gt(limit).sum())
+        margin = 0 if error_ms is None else error_ms
+        late = int((delay - margin).gt(limit).sum())
+        within = int((delay + margin).le(limit).sum())
+        ambiguous = int(end.count()) - within - late
         status = "FAIL" if late else ("PASS" if end.notna().all() else tr("Бракує даних", "Incomplete"))
+        if ambiguous and not late:
+            status = tr("Невизначено через похибку", "Indeterminate due to timing uncertainty")
+        if error_ms is None:
+            status += tr(" · за мітками, похибку не задано", " · nominal timestamps, uncertainty unspecified")
         if label[1] == "Document limit" and not reference.strip():
             status = tr("Вкажіть документ і пункт", "Supply the document and section")
             actions.append(status + ".")
         result = f"≤ {limit:g} {unit} · {status}"
         if late:
-            excess = delay.max() - limit
+            excess = delay.max() - margin - limit
             result += tr(f" · перевищень {late} із {len(events)} виданих · {worst_id} на {excess:g} мс",
                          f" · {late} exceedances in {len(events)} issued · {worst_id} by {excess:g} ms")
             action = tr(f"Звірте {worst_id} у наземному й бортовому записах та повторіть перевірку на відповідній ділянці.",
                         f"Compare {worst_id} in the ground and onboard records and repeat the check on the relevant segment.")
             if action not in actions:
                 actions.append(action)
+            if margin:
+                result += tr(" щонайменше", " at minimum")
         else:
-            result += tr(f" · у межах {end.count()} із {len(events)} виданих",
-                         f" · {end.count()} within limit out of {len(events)} issued")
+            result += tr(f" · у межах {within} із {len(events)} виданих",
+                         f" · {within} within limit out of {len(events)} issued")
+        if ambiguous:
+            result += tr(f" · межу перетинають {ambiguous} інтервал(и)", f" · {ambiguous} interval(s) straddle the limit")
+            action = tr("Уточніть похибку суміщення міток за контрольними подіями цього сеансу.",
+                        "Refine the timestamp alignment bound using reference events from this session.")
+            if action not in actions:
+                actions.append(action)
         add(*label, result)
     if not actions:
         if documented is None and manual is None:
@@ -99,8 +122,13 @@ def timing_card(panel, frame, digest, ua):
         rationale = st.text_input(tr("Чим обґрунтовано межу оператора для цієї ділянки? (необов’язково)",
                                      "What justifies the operator limit for this segment? (optional)"),
                                   key="cmd_rationale") if manual is not None else ""
+        error_ms = st.number_input(tr("Максимальна похибка різниці часових міток, мс",
+                                      "Maximum error in the timestamp difference, ms"),
+                                   min_value=0.0, value=None, format="%.3f", key="cmd_error_ms_"+digest,
+                                   help=tr("Введіть обґрунтовану межу для різниці часу в цьому записі. Якщо вона невідома, залиште поле порожнім.",
+                                           "Enter a supported error bound on the time difference for this recording. Leave blank if unknown."))
         confirmed = st.checkbox(tr("Цей CSV містить усі видані команди ділянки, час синхронізовано, виконання визначено за зміною стану борту", "This CSV covers all issued commands for the segment, clocks are aligned and execution is identified by aircraft state change"),key="cmd_scope_"+digest)
-        rows = command_rows(frame,ua,confirmed,reference,documented,manual,rationale)
+        rows = command_rows(frame,ua,confirmed,reference,documented,manual,rationale,error_ms)
         for uk,en,value in rows:
             st.write(f"{tr(uk,en)} · {value}")
         return rows
