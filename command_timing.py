@@ -1,0 +1,73 @@
+"""Optional paired command events on a common time scale in a session CSV."""
+import numpy as np
+import pandas as pd
+
+MOC = "https://www.easa.europa.eu/en/downloads/140814/en"
+COLUMNS = ["command_id", "command_sent_ms", "command_executed_ms"]
+
+
+def command_rows(frame, ua, confirmed, reference, documented, manual):
+    def tr(uk, en):
+        return uk if ua else en
+
+    rows = []
+    def add(uk, en, value):
+        rows.append((uk, en, value))
+
+    if reference:
+        add("Джерело та умови", "Reference and scope", reference)
+    if not set(COLUMNS).issubset(frame.columns):
+        add("Наступна дія", "Next action", tr("Зіставте команди пульта з бортовими подіями виконання. Потрібні колонки CSV", "Match controller commands with onboard execution events. CSV columns") + " · " + ", ".join(COLUMNS))
+        return rows
+    events = frame[COLUMNS].dropna(how="all")
+    ids = events.command_id.astype("string").str.strip()
+    start = pd.to_numeric(events.command_sent_ms, errors="coerce")
+    end = pd.to_numeric(events.command_executed_ms, errors="coerce")
+    delay = end - start
+    if (events.empty or ids.fillna("").eq("").any() or ids.duplicated().any()
+            or not np.isfinite(start).all()
+            or ((events.command_executed_ms.notna()) & ~np.isfinite(end)).any()
+            or delay.lt(0).any()):
+        add("Перевірка даних", "Data check", tr("Перевірте унікальність номерів команд і часові мітки. Один рядок на видану команду.", "Check unique command IDs and timestamps. Supply one row per issued command."))
+        return rows
+    add("Видано / зафіксовано виконання", "Issued / execution recorded", f"{len(events)} / {end.count()}")
+    if not confirmed:
+        add("Наступна дія", "Next action", tr("Підтвердьте спільну шкалу часу, повноту переліку команд та подію виконання.", "Confirm the common time base, issued command list and execution event."))
+        return rows
+    if end.count():
+        add("Найдовший виміряний час, мс", "Longest measured time, ms", f"{delay.max():g}")
+    for limit, label in [(documented, ("Межа документа", "Document limit")), (manual, ("Межа оператора", "Operator limit"))]:
+        if limit is None:
+            continue
+        late = int(delay.gt(limit).sum())
+        status = "FAIL" if late else ("PASS" if end.notna().all() else tr("Бракує даних", "Incomplete"))
+        if label[1] == "Document limit" and not reference.strip():
+            status = tr("Вкажіть документ і пункт", "Supply the document and section")
+        add(*label, f"≤ {limit:g} ms · {status} · " + tr("Перевищень", "exceedances") + f" {late} · " + tr("Без запису виконання", "execution missing") + f" {end.isna().sum()}")
+    return rows
+
+
+def timing_card(panel, frame, digest, ua):
+    def tr(uk, en):
+        return uk if ua else en
+    with panel.expander(tr("Що саме перевіряємо за часом?", "Which timing question are we checking?"), key="timing_panel"):
+        labels = [tr("Додаткова затримка телеметрії", "Excess telemetry delay"), tr("Паузи між оновленнями на землі", "Ground reception gaps"), tr("Від команди пілота до виконання", "Pilot command to aircraft execution"), tr("Від події до попередження на пульті", "Event to controller alert")]
+        import streamlit as st
+        topic = st.selectbox(tr("Властивість", "Property"), ["packet","gap","command","alert"], format_func=dict(zip(["packet","gap","command","alert"],labels)).get, key="timing_topic")
+        if topic != "command":
+            st.caption({"packet":tr("У профілі тесту задайте межу для P95 після корекції базового зсуву. Наприклад, 500 мс — інженерна умова порівняння журналів.", "Use the profile limit for baseline-corrected P95. For example, 500 ms is a recording comparison setting."),
+                        "gap":tr("У розділі місії відкрийте умови зони. 1 с — демонстраційний максимум між двома послідовними прийманнями повідомлень.", "Open zone conditions under Mission. One second is an example maximum interval between successive receptions."),
+                        "alert":tr("У розділі SAIL відкрийте індикацію пілота. Зіставте подію та запис екрана пульта.", "Open pilot indication under SAIL. Match the event with the controller screen recording.")}[topic])
+            return []
+        st.caption(tr("У CSV додайте колонки подій. Один запис на кожну видану команду, мітки у мс на спільній шкалі. Для інших рядків залиште три клітинки порожніми. Команду подано на 10000 мс, режим змінився на 10320 мс — виміряно 320 мс. Якщо виконання не встановлене, залиште кінцеву мітку порожньою.", "Add event columns to the session CSV, one event per issued command, with timestamps in ms on one clock. Leave the three cells empty on other rows. Sent at 10000 ms and mode changed at 10320 ms gives 320 ms. Leave execution blank when unknown."))
+        st.code(",".join(COLUMNS))
+        st.markdown(f"[EASA · SAIL III MoC OSO 06 · p. 14]({MOC})")
+        st.caption(tr("На с. 14 фінального MoC EASA наведено приклад обґрунтованої заявником межі транзакції < 0,5 с. Тут перевіряється максимальний час виконання з включною межею (≤).", "In the EASA example the applicant derives a transaction time < 0.5 s. The check below uses an inclusive maximum (≤) for command execution time."))
+        reference = st.text_input(tr("Документ, пункт, подія виконання та умови", "Document, section, execution event and scope"),key="cmd_reference")
+        documented = st.number_input(tr("Максимум за документом, мс (за наявності)", "Documented maximum, ms (if applicable)"), min_value=0.001,value=None,key="cmd_doc_ms")
+        manual = st.number_input(tr("Максимум оператора для порівняння, мс", "Operator comparison maximum, ms"),min_value=0.001,value=None,key="cmd_manual_ms")
+        confirmed = st.checkbox(tr("Цей CSV містить усі видані команди ділянки, час синхронізовано, виконання визначено за зміною стану борту", "This CSV covers all issued commands for the segment, clocks are aligned and execution is identified by aircraft state change"),key="cmd_scope_"+digest)
+        rows = command_rows(frame,ua,confirmed,reference,documented,manual)
+        for uk,en,value in rows:
+            st.write(f"{tr(uk,en)} · {value}")
+        return rows

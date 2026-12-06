@@ -1,0 +1,15 @@
+{
+  "name": "U-space C2 Validator",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.14-bookworm",
+  "postCreateCommand": "python -m pip install -r requirements.txt",
+  "postStartCommand": "nohup python -m streamlit run app.py --server.headless=true --server.port=8501 > /tmp/uspace-c2-streamlit.log 2>&1 &",
+  "forwardPorts": [
+    8501
+  ],
+  "portsAttributes": {
+    "8501": {
+      "label": "U-space C2 Validator",
+      "onAutoForward": "openBrowser"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "format": "uspace-c2-mission",
+  "version": 1,
+  "fields": {
+    "mission_objective": "Синтетичний сценарій · Тренувальний пошук умовного постраждалого тепловізором",
+    "mission_registered_choice": "FR",
+    "mission_country_choice": "FR",
+    "mission_aircraft_choice": "DJI Matrice 30T",
+    "mission_conditions": "Огляд узлісся з одного пункту спостереження. Дані про повітряне середовище й густоту населення ще уточнюються.",
+    "mission_distance_km": 0.25,
+    "mission_visual_contact": "yes",
+    "mc_seed": 42,
+    "grc_mode": "none",
+    "residual_basis": "same",
+    "tactical_mode": "vlos",
+    "iarc_official_map": "unknown",
+    "recording_eb3a4716fb8155e32b53ecfe872da1186a1029eb1897997007606ba49ea77c6d_conditions": "Синтетична часова послідовність у межах описаного сценарію. Координати умовні."
+  }
+}
