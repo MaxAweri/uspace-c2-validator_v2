@@ -26,6 +26,23 @@ GUIDE = {
 }
 
 
+def configuration_history(panel, digest, ua):
+    prefix = f"recording_{digest}"
+    def tr(uk, en):
+        return uk if ua else en
+    with panel.expander(tr("Комплектація під час запису", "Configuration at recording"), key="config_history"):
+        labels = {"unknown": tr("Поки невідомо", "Unknown"), "no": tr("Ні", "No"), "yes": tr("Так", "Yes")}
+        changed = st.selectbox(tr("Після запису змінювали борт або наземне обладнання?", "Was aircraft or ground equipment changed after recording?"),
+                               list(labels), format_func=labels.get, key=prefix+"_changed")
+        rows = [("Зміни після запису зі слів оператора", "Changes after recording reported by operator", labels[changed])]
+        if changed == "yes":
+            detail = st.text_input(tr("Що випробували й що змінили?", "What was tested and what changed?"), key=prefix+"_change_detail")
+            retest = st.text_input(tr("Повторний сеанс · файл, SHA-256 або номер протоколу", "Repeat session · file, SHA-256 or protocol ID"), key=prefix+"_retest")
+            rows += [("Випробувана комплектація та зміна", "Tested configuration and change", detail or tr("Уточніть зміну", "Describe the change")),
+                     ("Повторний сеанс зі слів оператора", "Operator-supplied repeat session", retest or tr("Потрібен запис зміненої комплектації", "Recording of changed configuration required"))]
+        return changed, rows
+
+
 def trial_card(panel, mission, uploaded, ua):
     i = 0 if ua else 1
     rows = []

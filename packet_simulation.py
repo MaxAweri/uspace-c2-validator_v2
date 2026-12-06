@@ -17,14 +17,42 @@ def simulate_packet_delay(frame, threshold, frequency, gnss_mode, seed, compute_
         metrics = compute_metrics(sample, threshold, frequency, gnss_mode)
         scenarios.append(dict(delayed=int(count), draws=int(np.sum(draws == count)),
                               p95_ms=float(metrics["l_p95"]), score=float(metrics["R_C2_pct"])))
+        # Pair layouts at the same K; the seeded draws remain identical.
+        if count:
+            sample = frame.copy()
+            offsets = ((np.arange(count) + 0.5) * len(frame) / count).astype(int)
+            arrivals = sample["timestamp_server_ms"].to_numpy(dtype=float, copy=True)
+            arrivals[offsets] += added_ms
+            sample["timestamp_server_ms"] = arrivals
+            spaced = compute_metrics(sample, threshold, frequency, gnss_mode)
+        else:
+            spaced = metrics
+        scenarios[-1].update(tail_gap_s=float(metrics["max_reception_gap_s"]),
+                             spaced_gap_s=float(spaced["max_reception_gap_s"]),
+                             spaced_p95_ms=float(spaced["l_p95"]), spaced_score=float(spaced["R_C2_pct"]))
     scores = np.repeat([s["score"] for s in scenarios], [s["draws"] for s in scenarios])
     low, median, high = np.percentile(scores, [2.5, 50, 97.5])
     recorded = scenarios[0]["score"]
     limits = (min(scores.min(), recorded) - 0.5, max(scores.max(), recorded) + 0.5)
     frequencies, edges = np.histogram(scores, bins=25, range=limits)
-    return dict(model="packet_tail_delay_v1", seed=int(seed), samples=len(draws), added_ms=added_ms,
+    return dict(model="packet_tail_delay_v1", seed=int(seed), sample_count=len(frame), samples=len(draws), added_ms=added_ms,
                 scenarios=scenarios, baseline_pct=recorded, p025_pct=float(low), median_pct=float(median), mean_pct=float(np.mean(scores)),
                 p975_pct=float(high), bin_edges=edges.tolist(), bin_counts=frequencies.tolist())
+
+
+def placement_caption(mc, ua):
+    rows = mc["scenarios"]
+    # Pick the tested K closest to 5% of the sample for the paired example.
+    row = min(rows, key=lambda r: abs(r["delayed"] - mc["sample_count"] * 0.05))
+    if ua:
+        return (f"Для K = {row['delayed']} порівняно два розміщення тих самих збурень. "
+                f"Останні K повідомлень: P95 {row['p95_ms']:g} мс, найбільша пауза {row['tail_gap_s']:g} с. "
+                f"Рівномірно рознесені: P95 {row['spaced_p95_ms']:g} мс, пауза {row['spaced_gap_s']:g} с. "
+                "Гістограма показує вибірки K для останніх повідомлень.")
+    return (f"For K = {row['delayed']}, two placements of the same perturbations were compared. "
+            f"Last K messages: P95 {row['p95_ms']:g} ms, longest gap {row['tail_gap_s']:g} s. "
+            f"Evenly spaced: P95 {row['spaced_p95_ms']:g} ms, gap {row['spaced_gap_s']:g} s. "
+            "The histogram samples K for the last-message layout.")
 
 
 def simulation_caption(mc, ua):

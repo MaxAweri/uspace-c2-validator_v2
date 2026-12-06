@@ -64,6 +64,7 @@ def report_sections(report, ua):
 
     rows, notes = [], []
     rows.extend(equipment_rows(mission, ua))
+    rows.extend(mission.get("configuration_history", []))
     yield "equipment", tr(*EQUIPMENT_TITLE), rows, notes
 
     rows, notes = [], []
@@ -190,6 +191,9 @@ def report_sections(report, ua):
                           ("Нумерація повідомлень","Message numbering",choice(rec.get("sequence"),{"single":("Один потік із послідовним лічильником","Sequential counter for one stream")})),
                           ("Профіль тесту","Test profile",report["requirements"][0]["scenario"]),
                           ("Тестовий поріг P95, мс","P95 test threshold, ms",inputs["l_threshold_ms"])])
+        if inputs.get("recording_gap_s") is not None:
+            recording.extend([("Межа тривалого бортового інтервалу, с", "Long onboard interval threshold, s", inputs["recording_gap_s"]),
+                              ("Підстава межі інтервалу", "Interval threshold basis", inputs.get("recording_gap_reference") or tr("Інженерна умова тесту", "Engineering test condition"))])
         if inputs.get("gnss_mode"):
             recording.append(("Режим GNSS","GNSS mode",inputs["gnss_mode"] if ua else inputs["gnss_mode"].replace(" м)", " m)")))
     recording.append(("Початкове число Монте-Карло","Monte Carlo seed",report["radio_monte_carlo"]["seed"] if radio else inputs["seed"]))

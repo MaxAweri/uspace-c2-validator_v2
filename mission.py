@@ -284,7 +284,7 @@ SAIL_ROWS = {
     3: ("II", "II", "IV", "VI"),
     4: ("III", "III", "IV", "VI"),
     5: ("IV", "IV", "IV", "VI"),
-    6: ("V", "V", "VI", "VI"),
+    6: ("V", "V", "V", "VI"),
     7: ("VI", "VI", "VI", "VI"),
 }
 
@@ -904,7 +904,10 @@ def show_evidence_gaps(context, ua):
                  if ua else "Identify the procedure section covering monitoring the indication and responding to a warning.")
     st.markdown("**Спостереження під час випробування**" if ua else "**Test observations**")
     st.text(recording["dataset_name"])
-    st.caption("Для оцінки прийнято комплектацію з картки місії." if ua else
+    if context["equipment_comparison"]["status"] == "changed_after_recording":
+        st.caption("Запис охоплює попередню комплектацію." if ua else "This recording covers the previous configuration.")
+    else:
+        st.caption("Для оцінки прийнято комплектацію з картки місії." if ua else
                "This assessment assumes the configuration specified in the mission card.")
     if recording["data_origin"] == "synthetic":
         st.write("Синтетичні дані для перевірки застосунку." if ua else "Synthetic data for testing the application.")

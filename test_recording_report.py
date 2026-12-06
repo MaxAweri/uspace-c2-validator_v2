@@ -47,10 +47,28 @@ def analyse(name, csv, mission=None, confirmed=False):
 
 
 class TestRecordingReport(TestCase):
+    def test_easa_sail_matrix(self):
+        from mission import calculate_sail
+        expected = ["I II IV VI", "I II IV VI", "II II IV VI", "III III IV VI",
+                    "IV IV IV VI", "V V V VI", "VI VI VI VI"]
+        for grc, row in enumerate(expected, 1):
+            self.assertEqual([calculate_sail(grc, "ARC-" + arc) for arc in "abcd"], row.split())
+        self.assertIsNone(calculate_sail(8, "ARC-c"))
+
+    def test_command_limit_equality(self):
+        from command_timing import command_rows
+        frame = pd.DataFrame(dict(command_id=["A"], command_sent_ms=[0], command_executed_ms=[500]))
+        for bound, strict, inclusive in [(0, "FAIL", "PASS"), (1, "Indeterminate", "Indeterminate"),
+                                          (None, "Outside limit by timestamps", "Within limit by timestamps")]:
+            rows = command_rows(frame, False, True, "Test", 500, 500, error_ms=bound, doc_sign="<")
+            values = {en: value for _, en, value in rows}
+            self.assertIn("< 500 ms · " + strict, values["Document limit"])
+            self.assertIn("≤ 500 ms · " + inclusive, values["Operator comparison limit"])
+
     def test_reviewer_examples(self):
         for case, verdict, observed in (
-            ("01_delivery", "PASS", "4 / 4"),
-            ("02_delivery_slow", "FAIL", "4 / 4"),
+            ("01_delivery", "У межах за мітками", "4 / 4"),
+            ("02_delivery_slow", "Поза межею за мітками", "4 / 4"),
             ("04_delivery_uncertain", "Невизначено через похибку", "4 / 4"),
             ("03_delivery_partial", "Бракує даних", "4 / 3"),
         ):
@@ -69,7 +87,7 @@ class TestRecordingReport(TestCase):
                 if case == "02_delivery_slow":
                     self.assertIn("M3 · 880 мс", decision["Найдовший виміряний час"])
                     self.assertIn("M3 на 280 мс", decision["Межа документа"])
-                    self.assertIn("PASS", decision["Порівняльна межа оператора"])
+                    self.assertIn("У межах за мітками", decision["Порівняльна межа оператора"])
                     self.assertIn("M3", decision["Перша дія"])
                 if case == "04_delivery_uncertain":
                     self.assertIn("585–625", decision["Інтервал часу найповільнішої команди"])
@@ -78,6 +96,67 @@ class TestRecordingReport(TestCase):
                     self.assertIn("PASS", decision["Порівняльна межа оператора"])
                 if case == "03_delivery_partial":
                     self.assertIn("M3", decision["Перша дія"])
+
+    def test_exceedance_runs_and_boundaries(self):
+        from packet_diagnostics import exceedances
+        ids = [9, 10, 11, 14, 15, 16]
+        delays = [1000, 1200, 1200, 1200, 1200, 250]
+        item = exceedances(delays, ids, 1000, True)
+        self.assertEqual((item["count"], item["longest_run"], item["first_seq"], item["last_seq"]), (4, 2, 10, 11))
+        self.assertEqual(item["fraction"], 4 / 6)
+        self.assertIsNone(exceedances(delays, ids, 1000, False)["longest_run"])
+        self.assertEqual(exceedances([1000], [12], 1000, True)["longest_run"], 0)
+
+    def test_export_compares_two_windows_from_mission_card(self):
+        ids = np.arange(301)
+        board = ids * 400
+        csv = pd.DataFrame(dict(seq_id=ids, timestamp_board_ms=board,
+                                timestamp_server_ms=board + 60 + np.where((ids >= 80) & (ids < 130), 1200, 0))).to_csv(index=False).encode()
+        digest = hashlib.sha256(csv).hexdigest()
+        prefix = "phase_" + digest + "_"
+        fields = {prefix + k: v for k, v in dict(enabled=True, reference_start=12., reference_end=32.,
+                                                   phase_start=32., phase_end=52.).items()}
+        fields["recording_" + digest + "_sequence"] = "single"
+        mission = json.dumps(dict(format="uspace-c2-mission", version=1, fields=fields)).encode()
+        report = analyse("phase_shift.csv", csv, mission)["report"]
+        self.assertEqual(report["excess_delay_events"]["count"], 50)
+        phase = report["phase_comparison"]
+        self.assertEqual((phase["local"]["p95_ms"], phase["reference"]["p95_ms"]), (1, 1200))
+        self.assertEqual(phase["reference"]["longest_run"], 50)
+        self.assertEqual(report["status"], "FAIL")
+
+    def test_phase_baselines_and_half_open_bounds(self):
+        from packet_diagnostics import compare_phases
+        ids = np.arange(301)
+        board = ids * 400
+        frame = pd.DataFrame(dict(seq_id=ids, timestamp_board_ms=board + 100000,
+                                  timestamp_server_ms=board + 100060 + np.where((ids >= 80) & (ids < 130), 1200, 0)))
+        windows = dict(reference_start=12, reference_end=32, phase_start=32, phase_end=52)
+        result = compare_phases(frame, windows, 1000, True)
+        self.assertEqual((result["reference_n"], result["phase_n"]), (50, 50))
+        self.assertEqual((result["local"]["p95_ms"], result["reference"]["p95_ms"]), (1, 1200))
+        self.assertEqual((result["reference"]["count"], result["reference"]["first_seq"], result["reference"]["last_seq"]), (50, 80, 129))
+        for update, error in [({"phase_start": 31}, "overlap"), ({"phase_start": 52}, "bounds"),
+                              ({"phase_end": 150}, "bounds"), ({"phase_end": None}, "bounds"),
+                              ({"phase_end": 32.1}, "sample")]:
+            self.assertEqual(compare_phases(frame, windows | update, 1000, True)["error"], error)
+
+    def test_radio_pdf_charts_use_recorded_time(self):
+        from pdf_report import radio_chart
+        from radio_report import radio_plot_data
+        frame = pd.DataFrame({"time": pd.to_datetime([0, 1000, 3000, 4000], unit="ms"),
+                              "airLinkStatus": ["init", "track", "track", "init"],
+                              "groundLinkStatus": ["track", "init", "track", "track"]})
+        data = radio_plot_data(frame["time"], frame)
+        self.assertEqual((data["different_runs"], data["different_seconds"]), (1, 3))
+        self.assertAlmostEqual(np.dot(np.diff(data["edges_s"]), data["different_pct"]) / 100, 3)
+        self.assertEqual(max(v for v in data["max_gap_s"] if v is not None), 2)
+        for duration, expected in ((4, 2), (80, 3)):
+            frame["time"] = pd.to_datetime(np.array([0, 1, 3, 4]) * duration / 4, unit="s")
+            with self.subTest(duration=duration), patch("pdf_report.radio_chart", wraps=radio_chart) as charts:
+                exported = analyse("states.csv", frame.to_csv(index=False).encode())
+                self.assertEqual(charts.call_count, expected)
+                self.assertEqual(exported["report"]["radio_monte_carlo"]["samples"], 1000 if duration > 60 else 0)
 
     def test_receiver_pause_with_regular_transmission(self):
         board = np.arange(301) * 400
@@ -93,6 +172,29 @@ class TestRecordingReport(TestCase):
                 self.assertEqual(exported["report"]["longest_missing_sequence_run"], 0)
                 self.assertEqual(exported["report"]["metrics"]["l_p95_ms"], 1)
                 self.assertIsNone(exported["report"]["longest_gap"])
+
+    def test_packet_settings_apply_to_the_same_recording(self):
+        ids = np.delete(np.arange(301), [50, 51, 52])
+        frame = pd.DataFrame(dict(seq_id=ids, timestamp_board_ms=400 * ids,
+                                  timestamp_server_ms=400 * ids + 60))
+        csv = frame.to_csv(index=False).encode()
+        for rate, cutoff, expected_count, gap_time in [(2.5, 2.0, 301, 0), (5.0, 1.0, 601, 1.6),
+                                                        (3.25, 1.6, 391, 0)]:
+            with self.subTest(rate=rate, cutoff=cutoff):
+                fields = {"custom_rate_hz": rate, "recording_gap_s": cutoff,
+                          "recording_gap_reference": "Protocol A, section 2", "custom_delay_ms": 750}
+                mission = json.dumps(dict(format="uspace-c2-mission", version=1, fields=fields)).encode()
+                exported = analyse("single_stream.csv", csv, mission, confirmed=True)
+                report = exported["report"]
+                self.assertAlmostEqual(report["metrics"]["availability"], len(ids) / expected_count)
+                self.assertAlmostEqual(report["metrics"]["continuity"], 1 - gap_time / 120)
+                self.assertEqual(report["inputs"]["recording_gap_s"], cutoff)
+                self.assertEqual(report["metrics"]["l_p95_ms"], 1)
+                self.assertEqual(report["max_reception_gap_s"], 1.6)
+                self.assertAlmostEqual(report["monte_carlo"]["baseline_pct"], report["metrics"]["R_linear_pct"])
+                from mission_summary import report_sections
+                rows = next(rows for key, _, rows, _ in report_sections(report, False) if key == "recording")
+                self.assertIn(("Підстава межі інтервалу", "Interval threshold basis", fields["recording_gap_reference"]), rows)
 
     def test_constant_shift_and_delay_baseline(self):
         source = ROOT / "tests/fixtures/synthetic_c2_stable.csv"
@@ -115,6 +217,9 @@ class TestRecordingReport(TestCase):
         self.assertEqual(mc["baseline_pct"], result["metrics"]["R_linear_pct"])
         self.assertEqual(sum(mc["bin_counts"]), 1000)
         self.assertEqual(sum(row["draws"] for row in mc["scenarios"]), 1000)
+        paired = next(row for row in mc["scenarios"] if row["delayed"] == 15)
+        self.assertEqual((paired["tail_gap_s"], paired["spaced_gap_s"]), (3.4, 0.8))
+        self.assertEqual((paired["p95_ms"], paired["spaced_p95_ms"]), (1, 1))
         for row in mc["scenarios"]:
             self.assertEqual(row["p95_ms"], 1 if row["delayed"] <= 15 else 3000)
             self.assertEqual(row["score"], 100 if row["delayed"] <= 15 else 87.5)
@@ -133,7 +238,8 @@ class TestRecordingReport(TestCase):
         # Isolate the current arithmetic function from Streamlit's top-level UI.
         tree = ast.parse((ROOT / "app.py").read_text(encoding="utf-8-sig"))
         metrics = next(fn for fn in tree.body if isinstance(fn, ast.FunctionDef) and fn.name == "compute_metrics")
-        namespace = dict(np=np, pd=pd, config=config, warnings=[])
+        from packet_diagnostics import corrected_delays
+        namespace = dict(np=np, pd=pd, config=config, warnings=[], corrected_delays=corrected_delays)
         exec(compile(ast.Module(body=[metrics], type_ignores=[]), "app.py", "exec"), namespace)
         fields = {"A": "availability", "C": "continuity", "I": "c2_data_completeness", "f_L": "f_L",
                   "P95": "l_p95", "R_linear": "r_linear", "R_min": "r_min", "R_geom": "r_geom"}
@@ -233,6 +339,7 @@ class TestRecordingReport(TestCase):
         report = analyse("stable.csv", csv)["report"]
         self.assertEqual(report["status"], "NOT ASSESSABLE")
         self.assertTrue(report["quality_reasons"])
+        self.assertIsNone(report["excess_delay_events"]["longest_run"])
 
     def test_out_of_order_and_duplicate(self):
         lines = (ROOT / "tests/fixtures/synthetic_c2_stable.csv").read_bytes().splitlines()[:40]
@@ -244,3 +351,4 @@ class TestRecordingReport(TestCase):
                 report = analyse("sample.csv", b"\n".join(rows), confirmed=True)["report"]
                 self.assertEqual(report["status"], "NOT ASSESSABLE")
                 self.assertTrue(any(item.startswith(failed_check) for item in report["quality_reasons"]))
+                self.assertIsNone(report["excess_delay_events"])

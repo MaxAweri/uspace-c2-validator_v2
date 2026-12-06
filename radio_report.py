@@ -97,6 +97,32 @@ Absolute one-way delay requires a known clock alignment uncertainty. The validat
         )
 
 
+def recording_positions(frame):
+    if not {"lat", "lon"}.issubset(frame.columns):
+        return pd.DataFrame(columns=["lat", "lon"])
+    positions = frame[["lat", "lon"]].apply(pd.to_numeric, errors="coerce")
+    return positions[positions.lat.between(-90, 90) & positions.lon.between(-180, 180)]
+
+
+def radio_plot_data(times, states):
+    """Equal elapsed-time bins. Attribute each interval to its starting label."""
+    seconds = (times - times.iloc[0]).dt.total_seconds().to_numpy()
+    gaps = np.diff(seconds)
+    different = states["airLinkStatus"].ne(states["groundLinkStatus"]).to_numpy()[:-1]
+    cumulative = np.r_[0.0, np.cumsum(gaps * different)]
+    edges = np.linspace(0, seconds[-1], min(120, len(gaps)) + 1)
+    duration_by_bin = np.diff(np.interp(edges, seconds, cumulative))
+    # A gap is plotted at the end of its observed interval, including the last sample.
+    bins = np.searchsorted(edges[1:-1], seconds[1:], side="right")
+    peak = np.zeros(len(edges) - 1)
+    np.maximum.at(peak, bins, gaps)
+    return dict(edges_s=edges.tolist(),
+                different_pct=np.clip(100 * duration_by_bin / np.diff(edges), 0, 100).tolist(),
+                max_gap_s=[float(x) if x > 0 else None for x in peak],
+                different_runs=int(np.count_nonzero(different & ~np.r_[False, different[:-1]])),
+                different_seconds=float(cumulative[-1]))
+
+
 def session_report(df, dataset_name, dataset_hash):
     times = pd.to_datetime(df["time"], errors="coerce")
     if len(df) < 2 or times.isna().any() or not times.is_monotonic_increasing:
@@ -128,6 +154,7 @@ def session_report(df, dataset_name, dataset_hash):
         "duration_s": (times.iloc[-1] - times.iloc[0]).total_seconds(),
         "median_sampling_interval_s": float(gaps.median()),
         "max_sampling_interval_s": float(gaps.max()),
+        "radio_plot": radio_plot_data(times, states),
         "state_duration_method": "attribute_interval_to_starting_observation",
         "states": summary,
         "status": "NOT ASSESSABLE",
@@ -141,6 +168,9 @@ def session_report(df, dataset_name, dataset_hash):
 
 def calculate_radio_session(df, dataset_name, context, seed):
     report = session_report(df, dataset_name, context["recording"]["dataset_hash"])
+    positions = recording_positions(df)
+    if not positions.empty:
+        report["positions"] = positions.to_numpy().tolist()
     report["tool_version"] = TOOL_VERSION
     report["evidence_context"] = context
     weights = RESEARCH_WEIGHTS
@@ -186,7 +216,20 @@ def radio_scope(report, ua):
             if ua else f"{n} observations over {duration:g} s. The recorded air and ground states support time-in-state estimates. Delay P95 needs paired message timestamps and sequence completeness needs message numbers.")
 
 
+def sampling_check_text(check, ua):
+    limit = check["limit_s"]
+    unit = "с" if ua else "s"
+    bound = f"≤ {limit:g} {unit}" if limit is not None else ("межу не задано" if ua else "limit missing")
+    if check["mode"] == "custom":
+        source = ("Межа оператора" if ua else "Operator limit") + " · " + (check["reference"] or ("вкажіть підставу" if ua else "supply the basis"))
+    else:
+        source = "Навчальний інженерний критерій" if ua else "Illustrative engineering criterion"
+    return f"{check['verdict']} · {check['measured_s']:g} {unit} ({bound}). {source}."
+
+
 def show_radio_session(df, report, ua):
+    if check := report.get("sampling_check"):
+        st.write(("Найдовший інтервал реєстрації станів · " if ua else "Longest status sampling interval · ") + sampling_check_text(check, ua))
     st.header("Результат за журналом радіолінії" if ua else "Radio recording assessment")
     st.text(report["dataset_name"])
     st.info(radio_scope(report, ua))
@@ -239,6 +282,12 @@ def show_observations(df, report, ua):
     table.columns = (["Стан борту", "Стан землі", "Записи", "Оцінена тривалість, с"] if ua else
                      ["Air status", "Ground status", "Records", "Estimated duration, s"])
     st.table(table)
+    timing = report.get("radio_plot")
+    if timing:
+        edges = np.asarray(timing["edges_s"])
+        chart = pd.DataFrame({"s": (edges[:-1]+edges[1:])/2, "%": timing["different_pct"]})
+        st.bar_chart(chart, x="s", y="%", x_label="Час від початку запису, с" if ua else "Elapsed recorder time (s)",
+                     y_label="Час із різними позначками, %" if ua else "Time with different labels (%)")
     st.caption("Кожен інтервал віднесено до стану на його початку. Пауза між записами "
                "не встановлює тривалість розриву зв’язку."
                if ua else "Each interval is attributed to its starting state. A gap in the recording "

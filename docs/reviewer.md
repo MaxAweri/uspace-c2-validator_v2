@@ -4,8 +4,8 @@
 
 | Прохід | Картка і журнал | Очікуваний висновок |
 |---|---|---|
-| Звичайний | [JSON](../examples/reviewer/01_delivery.json) · [CSV](../examples/reviewer/01_delivery.csv) | 4 із 4, найдовший час 390 мс. Обидві межі дотримано. |
-| Запізніла зміна режиму | [JSON](../examples/reviewer/02_delivery_slow.json) · [CSV](../examples/reviewer/02_delivery_slow.csv) | 4 із 4, максимум 880 мс. За 600 мс — FAIL, за 900 мс — PASS. |
+| Звичайний | [JSON](../examples/reviewer/01_delivery.json) · [CSV](../examples/reviewer/01_delivery.csv) | 4 із 4, найдовший час 390 мс. За мітками час у межах обох критеріїв; похибку не задано. |
+| Запізніла зміна режиму | [JSON](../examples/reviewer/02_delivery_slow.json) · [CSV](../examples/reviewer/02_delivery_slow.csv) | 4 із 4, максимум 880 мс. За мітками час перевищує 600 мс і вкладається у 900 мс. Похибку не задано. |
 | Неповний запис | [JSON](../examples/reviewer/03_delivery_partial.json) · [CSV](../examples/reviewer/03_delivery_partial.csv) | Отримано три мітки виконання на чотири команди. Висновок за всіма командами — «Бракує даних». |
 | Граничний час | [JSON](../examples/reviewer/04_delivery_uncertain.json) · [CSV](../examples/reviewer/04_delivery_uncertain.csv) · [PDF](../examples/reviewer/04_delivery_uncertain.pdf) | M3: 605 ± 20 мс. Інтервал 585–625 мс перетинає 600 мс і повністю вкладається у 900 мс. |
 

@@ -7,7 +7,7 @@ import config
 from pdf_report import operator_summary_groups, pdf_download
 from html import escape
 from zone_conditions import zone_card
-from trial_plan import trial_card
+from trial_plan import configuration_history, trial_card
 from mission_profiles import SOURCES, GUIDES
 from mission_summary import ROW_COLOURS, ROW_NAMES, report_row_role, EQUIPMENT_TITLE, ROUTE_TITLE, equipment_rows, route_rows, report_sections, criterion_rows, radio_state_rows, review_rows
 import hashlib
@@ -18,8 +18,9 @@ from field_guidance import show_field_guide
 from air_risk import air_risk_block, residual_air_risk, tactical_measures
 from ground_risk import final_ground_risk, ground_risk_block
 from mission import assurance_check, BLOCK_LABELS, c2_evidence_plan, mission_card, link_requirement_evidence, show_requirement_evidence, recording_context, show_evidence_gaps, sidebar_blocks
-from packet_simulation import histogram_axes, histogram_markers, histogram_range, simulate_packet_delay, simulation_caption
-from radio_report import STATUS_COLUMNS, calculate_radio_session, show_radio_session, show_recording_help, show_weights
+from packet_diagnostics import compare_phases, corrected_delays, diagnostic_rows, event_note, exceedances, phase_rows
+from packet_simulation import histogram_axes, histogram_markers, histogram_range, simulate_packet_delay, simulation_caption, placement_caption
+from radio_report import recording_positions, STATUS_COLUMNS, calculate_radio_session, show_radio_session, show_recording_help, show_weights
 from scipy.stats import norm, beta as beta_dist, lognorm
 
 # -----------------------------------------------------------------------------
@@ -389,6 +390,10 @@ if len(df.columns) == 1:
                  "Only one column was found. Save the CSV with a comma delimiter.")
     finish_page()
 dataset_hash = hashlib.sha256(file_bytes).hexdigest()
+changed, history_rows = configuration_history(panels["recording"], dataset_hash, ua)
+planned_mission["configuration_history"] = history_rows
+if active == "recording":
+    show_summary_table("Комплектація під час запису" if ua else "Configuration at recording", [(uk if ua else en, value) for uk,en,value in history_rows])
 from command_timing import timing_card
 planned_mission["command_rows"] = timing_card(panels["analysis"], df, dataset_hash, ua)
 blackbox = df.rename(columns=lambda col: col.strip())
@@ -505,6 +510,9 @@ if not is_radio:
                                      "Unwrap a rolling counter and separate restarts before analysis.")
     evidence_context["recording"].update(stream=stream.strip() or None, rate_source=rate_source.strip() or None, sequence=sequence)
 is_synthetic = "data_origin" in df and len(df) > 0 and df["data_origin"].eq("synthetic").all()
+if changed == "yes":
+    evidence_context["equipment_comparison"]["status"] = "changed_after_recording"
+    evidence_context["recording"]["equipment"] = None
 evidence_context["recording"]["data_origin"] = "synthetic" if is_synthetic else "unspecified"
 evidence_context["recording"]["log_type"] = "radio_status" if is_radio else "telemetry_messages"
 link_requirement_evidence(planned_mission, evidence_context["recording"], ua)
@@ -514,13 +522,6 @@ if active == "sora" and st.session_state.get("mission_requirements_panel"):
 if is_synthetic and active in ("recording", "analysis"):
     st.info("Це синтетичний журнал для перевірки застосунку. Випробування обладнання місії потребує окремого запису."
             if ua else "This synthetic recording tests the application. Equipment testing for the mission requires a separate recording.")
-
-def recording_positions(frame):
-    if not {"lat", "lon"}.issubset(frame.columns):
-        return pd.DataFrame(columns=["lat", "lon"])
-    positions = frame[["lat", "lon"]].apply(pd.to_numeric, errors="coerce")
-    return positions[positions.lat.between(-90, 90) & positions.lon.between(-180, 180)]
-
 
 if active == "recording":
     log_type = (("Стани радіолінії", "Radio states") if is_radio else
@@ -542,7 +543,7 @@ if active == "recording":
 
 # METRIC COMPUTATION
 # -----------------------------------------------------------------------------
-def compute_metrics(df, l_threshold_ms, f_up, gnss_mode):
+def compute_metrics(df, l_threshold_ms, f_up, gnss_mode, gap_limit_s=config.MIN_OUTAGE_GAP_S):
     """Compute all C2 readiness metrics."""
     # Edge case protection: check log duration and row count
     if len(df) < 2:
@@ -566,8 +567,7 @@ def compute_metrics(df, l_threshold_ms, f_up, gnss_mode):
     # За наявності PTP/NTP-синхронізації цю евристику слід замінити
     # на точний timestamp-обмін. Джерело метрики: baseline offset estimation.
     raw_latencies = df['timestamp_server_ms'] - df['timestamp_board_ms']
-    clock_offset = np.percentile(raw_latencies, 5)
-    latencies = np.maximum(raw_latencies - clock_offset, 1.0)
+    latencies, clock_offset = corrected_delays(raw_latencies)
     l_p95 = np.percentile(latencies, 95)
     mean_latency = np.mean(latencies)
 
@@ -590,10 +590,10 @@ def compute_metrics(df, l_threshold_ms, f_up, gnss_mode):
 
     # 4. Temporal Continuity
     t_gaps = np.diff(df['timestamp_board_ms']) / 1000.0
-    outage_gaps = t_gaps[t_gaps > config.MIN_OUTAGE_GAP_S]
+    outage_gaps = t_gaps[t_gaps > gap_limit_s]
     total_outage_time_s = np.sum(outage_gaps)
     total_time_s = (df['timestamp_board_ms'].iloc[-1] - df['timestamp_board_ms'].iloc[0]) / 1000.0
-    continuity = max(0.0, min(1.0, 1.0 - (total_outage_time_s / max(total_time_s, 1.0))))
+    continuity = max(0.0, min(1.0, 1.0 - (total_outage_time_s / total_time_s)))
     max_outage_duration_s = float(np.max(outage_gaps)) if len(outage_gaps) > 0 else 0.0
     outage_events_count = int(len(outage_gaps))
 
@@ -772,7 +772,32 @@ def compute_metrics(df, l_threshold_ms, f_up, gnss_mode):
 # -----------------------------------------------------------------------------
 # RUN BUTTON: CALCULATION IS PERFORMED ONLY ON EXPLICIT USER ACTION
 # -----------------------------------------------------------------------------
+def packet_setting(panel, label, key, default, options, minimum, ua, maximum=None):
+    """Keep the effective number portable across mission imports and UI languages."""
+    epoch = st.session_state.get("project_epoch", 0)
+    selector = f"pick_{epoch}_{key}"
+    manual = f"manual_{epoch}_{key}"
+    current = st.session_state.get(key, default)
+    if selector not in st.session_state:
+        st.session_state[selector] = current if current in options else "manual"
+
+    def display(value):
+        if value == "manual":
+            return "Інше значення…" if ua else "Other value…"
+        return f"{value:g}"
+
+    choice = panel.selectbox(label, [*options, "manual"], key=selector, format_func=display)
+    if choice == "manual":
+        current = panel.number_input(label, min_value=minimum, max_value=maximum,
+                                     value=current, key=manual)
+    else:
+        current = choice
+    st.session_state[key] = current
+    return current
+
+
 active_profile = None
+recording_gap_s = None
 l_threshold_ms = f_up = gnss_mode = None
 if is_radio and active == "analysis":
     st.info("Для журналу станів профіль не потрібен. Розрахунок використовує час і стани борту та землі."
@@ -793,20 +818,38 @@ elif not is_radio:
     profile_fields.caption("P95 — 95-й перцентиль додаткової затримки повідомлень після корекції базового зсуву. Межу задає профіль тесту або оператор." if ua else "P95 is the 95th percentile of excess message delay after baseline correction. The test profile or operator supplies the limit.")
     rate_label = "Очікувана частота повідомлень, Гц" if ua else "Expected message rate (Hz)"
     if active_profile is None:
-        l_threshold_ms = profile_fields.number_input(delay_label, min_value=50, max_value=2500, value=1000,
-                                            step=50, key="custom_delay_ms",
-                                            help="Поріг лише для цього тесту журналу. Час появи попередження на пульті перевіряють окремо."
-                                                 if ua else "Recording test threshold. Controller alert timing needs a separate measurement.")
-        f_up = profile_fields.number_input(rate_label, min_value=0.01, value=2.5, step=0.1, key="custom_rate_hz")
+        options = {"manual": "Власна межа" if ua else "Custom limit"}
+        for name, preset in config.SCENARIO_PRESETS.items():
+            options[name] = f"{preset['label'][lang_code]} · {preset['params']['l_threshold']:g} ms"
+        packet_mode = profile_fields.selectbox("Джерело порога P95" if ua else "P95 limit basis", list(options), format_func=options.get, key="packet_limit_mode")
+        if packet_mode == "manual":
+            l_threshold_ms = packet_setting(profile_fields, delay_label, "custom_delay_ms", 1000,
+                                            [100, 250, 500, 1000, 2000], 50, ua, maximum=2500)
+            profile_fields.text_input("Підстава межі · документ і пункт або умова тесту" if ua else "Limit basis · document and section or test condition", key="packet_limit_reference")
+        else:
+            l_threshold_ms = config.SCENARIO_PRESETS[packet_mode]["params"]["l_threshold"]
+            profile_fields.caption("Вибрано лише поріг P95 з авторського інженерного профілю. Вкажіть частоту свого потоку нижче." if ua else "Only the P95 limit comes from this engineering preset. Enter the rate of your stream below.")
+        f_up = packet_setting(profile_fields, rate_label, "custom_rate_hz", 2.5,
+                              [1.0, 2.0, 2.5, 5.0, 10.0], 0.01, ua)
     else:
         params = profiles[active_profile]["params"]
         l_threshold_ms, f_up = params["l_threshold"], params["f_up"]
         profile_fields.caption((f"Інженерний пресет: P95 ≤ {l_threshold_ms:g} мс · {f_up:g} Гц." if ua else
                                 f"Engineering preset: P95 ≤ {l_threshold_ms:g} ms · {f_up:g} Hz."))
         if profile_fields.checkbox("Ввести власні параметри цього пресета" if ua else "Override this preset",key="override_profile_"+active_profile):
-            l_threshold_ms = profile_fields.number_input(delay_label,min_value=50,max_value=2500,value=int(l_threshold_ms),key="override_delay_"+active_profile)
-            f_up = profile_fields.number_input(rate_label,min_value=0.01,value=float(f_up),key="override_rate_"+active_profile)
+            l_threshold_ms = packet_setting(profile_fields, delay_label, "override_delay_"+active_profile,
+                                            int(l_threshold_ms), [100, 250, 500, 1000, 2000], 50, ua, maximum=2500)
+            f_up = packet_setting(profile_fields, rate_label, "override_rate_"+active_profile,
+                                  float(f_up), [1.0, 2.0, 2.5, 5.0, 10.0], 0.01, ua)
             profile_fields.caption("Застосовано значення оператора." if ua else "Operator values applied.")
+    recording_gap_s = packet_setting(profile_fields,
+        "Межа тривалого інтервалу за бортовим часом, с" if ua else "Long onboard recording interval threshold (s)",
+        "recording_gap_s", config.MIN_OUTAGE_GAP_S, [0.5, 1.0, 2.0, 5.0], 0.001, ua)
+    gap_reference = profile_fields.text_input(
+        "Підстава межі інтервалу · умова тесту або документ і пункт" if ua else "Interval threshold basis · test condition or document and section",
+        key="recording_gap_reference")
+    profile_fields.caption("До часу перерв зараховується весь інтервал між сусідніми бортовими мітками, якщо він перевищує вибрану межу. Значення у списку — приклади для технічного тесту."
+                           if ua else "A gap counts in full when adjacent onboard timestamps are farther apart than the selected threshold. The listed values are engineering examples.")
     rate_reference = evidence_context["recording"].get("rate_source") or (
         "Джерело для цього потоку поки невідоме. Звірте частоту з налаштуваннями передавача або описом генератора."
         if ua else "Source for this stream unknown. Check the sender settings or generator specification.")
@@ -843,14 +886,62 @@ with panels["analysis"].expander("Додаткові параметри анал
     if not is_radio and "gnss_fix_type" in df:
         gnss_mode = st.selectbox(t["gnss_mode"], ["GNSS RTK (0.8 - 2.0 м)", "GNSS 3D Fix (3.0 - 6.0 м)"], key="gnss_mode", format_func=lambda name: name if ua else name.replace(" м)", " m)"))
     seed = st.number_input("Початкове число Монте-Карло" if ua else "Monte Carlo random seed", value=42, min_value=0, key="mc_seed")
+radio_condition = None
+if is_radio:
+    panel = panels["analysis"].container(border=True)
+    labels = dict(off="Описати запис без порога" if ua else "Describe the recording without a limit",
+                  overview="Огляд станів · до 5 с між записами" if ua else "Status overview · up to 5 s between samples",
+                  detail="Детальніше спостереження · до 2 с" if ua else "Closer observation · up to 2 s",
+                  custom="Власна межа реєстрації" if ua else "Custom sampling limit")
+    mode = panel.selectbox("Вимога до інтервалу запису станів" if ua else "Status sampling interval requirement",
+                           list(labels), format_func=labels.get, key="radio_interval_mode")
+    if mode != "off":
+        if mode == "custom":
+            limit = panel.number_input("Максимальний інтервал, с" if ua else "Maximum interval (s)", min_value=0.001, value=None, format="%.3f", key="radio_interval_limit")
+            reference = panel.text_input("Підстава межі" if ua else "Basis for the limit", key="radio_interval_reference").strip()
+        else:
+            limit = {"overview":5.0, "detail":2.0}[mode]
+            reference = ""
+        radio_condition = dict(mode=mode, limit_s=limit, reference=reference)
+        if active == "analysis":
+            st.info("Порівнюємо найдовший час між сусідніми записами станів з обраною межею. 5 і 2 с — навчальні інженерні умови. Для своєї місії вкажіть потрібний інтервал і підставу. Результат стосується деталізації запису." if ua else "Compare the longest interval between status samples with the selected limit. The 5 s and 2 s options are illustrative engineering criteria. For your mission enter the required interval and its basis. The result describes recording resolution.")
+phase_windows = None
+if not is_radio:
+    with panels["analysis"].expander("Порівняти ділянки одного запису" if ua else "Compare phases of one recording"):
+        prefix = "phase_" + dataset_hash + "_"
+        if st.checkbox("Порівняти затримку на двох ділянках" if ua else "Compare delay across two windows",
+                       key=prefix+"enabled"):
+            guide = ("Введіть секунди від першої бортової мітки. Наприклад, контроль [12, 32) і ділянка [32, 52). "
+                     "Кінцева мітка входить у наступне вікно. Вибирайте межі за подіями свого сеансу."
+                     if ua else "Enter seconds from the first onboard timestamp. Example: reference [12, 32), assessed [32, 52). "
+                     "The end is excluded. Use the event times from this session.")
+            st.caption(guide)
+            phase_windows = {}
+            for key, name_uk, name_en in (
+                ("reference_start", "Початок контрольної ділянки", "Reference start"),
+                ("reference_end", "Кінець контрольної ділянки", "Reference end"),
+                ("phase_start", "Початок оцінюваної ділянки", "Assessed start"),
+                ("phase_end", "Кінець оцінюваної ділянки", "Assessed end"),
+            ):
+                phase_windows[key] = st.number_input((name_uk + ", с") if ua else (name_en + " (s)"),
+                                                     min_value=0.0, value=None, step=0.1, format="%.3f", key=prefix+key, help=guide)
+if phase_windows is not None and active == "analysis":
+    with st.container(border=True):
+        st.write(guide)
+        st.caption("Порівнюємо P95 за місцевим і контрольним P05. Основні перевірки охоплюють весь CSV."
+                   if ua else "Compare P95 against local and reference P05. Primary checks cover the full CSV.")
 run_inputs = {
     "dataset_hash": dataset_hash,
+    "tool_version": config.TOOL_VERSION,
+    "phase_windows": phase_windows,
     "dataset_name": dataset_name,
     "profile_values_overridden": bool(active_profile and st.session_state.get("override_profile_"+active_profile)),
     "scenario": active_profile if active_profile in config.SCENARIO_PRESETS else None,
     "network": active_profile if active_profile in config.NETWORK_PRESETS else None,
     "l_threshold_ms": l_threshold_ms,
     "f_up_hz": f_up,
+    "recording_gap_s": recording_gap_s,
+    "recording_gap_reference": gap_reference.strip() if recording_gap_s is not None else None,
     "sail_level": planned_mission["sora"]["sail"],
     "gnss_mode": gnss_mode,
     "seed": seed,
@@ -901,9 +992,17 @@ if run_btn:
     st.session_state.last_results = None
     try:
         if is_radio:
-            results = {"radio_report": calculate_radio_session(df, dataset_name, evidence_context, seed)}
+            radio = calculate_radio_session(df, dataset_name, evidence_context, seed)
+            if radio_condition:
+                limit = radio_condition["limit_s"]
+                observed = radio["max_sampling_interval_s"]
+                verdict = "NOT ASSESSABLE"
+                if limit is not None and (radio_condition["mode"] != "custom" or radio_condition["reference"]):
+                    verdict = "PASS" if observed <= limit else "FAIL"
+                radio["sampling_check"] = dict(**radio_condition, measured_s=observed, verdict=verdict)
+            results = {"radio_report": radio}
         else:
-            results = compute_metrics(df, l_threshold_ms, f_up, gnss_mode)
+            results = compute_metrics(df, l_threshold_ms, f_up, gnss_mode, recording_gap_s)
     except ValueError as exc:
         radio_errors = {
             "timestamps": ("Потрібні дві або більше коректних часових міток у порядку зростання." if ua else
@@ -1001,6 +1100,10 @@ lang_idx = 0 if ua else 1
 inputs = results["inputs"]
 profile_name = inputs["scenario"] or inputs["network"]
 scope = profile_labels[profile_name]
+if not profile_name and st.session_state.get("packet_limit_mode") in config.SCENARIO_PRESETS:
+    name = st.session_state.packet_limit_mode
+    scope = ("Інженерний профіль порога P95 · " if ua else "Engineering P95 limit profile · ") + config.SCENARIO_PRESETS[name]["label"][lang_code]
+
 if inputs.get("profile_values_overridden"):
     scope += " · " + ("значення оператора" if ua else "operator values")
 blocking = [c for c in results["sanity_results"] if not c["passed"] and c["id"] in ("CHK-001", "CHK-002", "CHK-003")]
@@ -1036,12 +1139,20 @@ for req in config.REQUIREMENT_REGISTER:
             source = ("Авторський мережевий профіль · " if ua else "Author's network preset · ") + profiles[profile_name]["label"][lang_code]
         else:
             source = "Поріг тесту з форми або JSON місії. Порівнюємо P95 додаткової затримки після корекції базового зсуву. Для часу до індикації потрібне окреме вимірювання." if ua else "Test limit from the form or mission JSON. Applies to P95 excess delay after baseline correction. Time to pilot indication requires separate measurement."
+        if not profile_name:
+            mode = st.session_state.get("packet_limit_mode", "manual")
+            if mode in config.SCENARIO_PRESETS:
+                source = ("Авторський інженерний поріг P95 · " if ua else "Engineering P95 preset · ") + config.SCENARIO_PRESETS[mode]["label"][lang_code]
+            elif st.session_state.get("packet_limit_reference", "").strip():
+                source = ("Підставу межі вказав оператор · " if ua else "Limit basis supplied by the operator · ") + st.session_state.packet_limit_reference.strip()
         source += (" Метод: від різниці часу приймання та борту віднімаємо 5-й перцентиль цих різниць у записі, застосовуємо нижню межу 1 мс і беремо 95-й перцентиль." if ua else
                    " Method: subtract the recording’s fifth percentile of receive-minus-onboard time from each difference, floor at 1 ms, then take the 95th percentile.")
     elif key == "availability":
         measure += f" ({results['unique_count']}/{results['expected_count']}, {f_up:g} Hz)"
     elif key == "continuity":
-        measure += f" (Δt > {config.MIN_OUTAGE_GAP_S:g} s)"
+        measure += f" (Δt > {recording_gap_s:g} s)"
+        if inputs["recording_gap_reference"]:
+            source += (" Підставу межі інтервалу вказав оператор · " if ua else " Interval threshold basis supplied by the operator · ") + inputs["recording_gap_reference"]
     if value is None or pd.isna(value):
         verdict = "NOT ASSESSABLE"
         value = None
@@ -1132,6 +1243,25 @@ delay_note = ("Від кожної різниці віднімаємо базо�
               "Absolute one-way delay remains undetermined. To assess it, provide the aircraft and receiver clock synchronisation record and its uncertainty for this session.")
 st.write(delay_summary)
 st.caption(delay_note)
+diagnostic = None
+phase = None
+if not blocking:
+    diagnostic = exceedances(latencies, df["seq_id"], l_threshold_ms, sequence_known)
+    st.table([{"Показник" if ua else "Measure": k, "Значення" if ua else "Value": v}
+                              for k, v in diagnostic_rows(diagnostic, results["max_reception_gap_s"], ua)])
+    st.caption(event_note(ua))
+    seconds = (results["board_time_ms"] - results["board_time_ms"][0]) / 1000
+    timeline = go.Figure(go.Scattergl(x=seconds, y=latencies, mode="markers", marker=dict(size=4),
+                                     name="Повідомлення" if ua else "Messages"))
+    timeline.add_hline(y=l_threshold_ms, line_dash="dash", line_color="#ad3030",
+                       annotation_text="Межа тесту" if ua else "Test limit")
+    timeline.update_layout(xaxis_title="Час борту від початку, с" if ua else "Elapsed onboard time (s)",
+                           yaxis_title="Додаткова затримка, мс" if ua else "Excess delay (ms)")
+    st.plotly_chart(timeline, width="stretch")
+if phase_windows is not None:
+    phase = ({"error": "quality"} if blocking else compare_phases(df, phase_windows, l_threshold_ms, sequence_known))
+    st.table([{"Показник" if ua else "Measure": k, "Значення" if ua else "Value": v} for k, v in phase_rows(phase, ua)])
+
 st.write(reception_summary)
 st.caption("За часом приймання у журналі. Показник описує інтервал між двома записаними надходженнями." if ua else
            "Measured on the receiver clock between two recorded arrivals.")
@@ -1196,7 +1326,10 @@ with tab_summary:
     col_chart1, col_chart2 = st.columns(2)
     with col_chart1:
         st.subheader(t["latency_distribution"])
-        fig_lat = px.histogram(x=latencies, nbins=50, labels={'x': t["latency_xlabel"], 'y': t["latency_ylabel"]})
+        counts, edges = np.histogram(latencies, bins=50)
+        latency_histogram = {"edges": edges.tolist(), "counts": counts.tolist()}
+        fig_lat = go.Figure(go.Bar(x=(edges[:-1]+edges[1:])/2, y=counts, width=np.diff(edges)))
+        fig_lat.update_layout(xaxis_title=t["latency_xlabel"], yaxis_title=t["latency_ylabel"])
         fig_lat.add_vline(x=l_threshold_ms, line_dash="dash", line_color="red", annotation_text=t["threshold_annotation"].format(l_threshold_ms))
         st.plotly_chart(fig_lat, width='stretch')
 
@@ -1275,7 +1408,9 @@ with tab_monte_carlo:
                 if ua else "Confirm single-stream numbering and resolve blocking recording checks to simulate scores.")
     else:
         if "packet_mc" not in results:
-            results["packet_mc"] = simulate_packet_delay(df, l_threshold_ms, f_up, gnss_mode, seed, compute_metrics)
+            from functools import partial
+            results["packet_mc"] = simulate_packet_delay(df, l_threshold_ms, f_up, gnss_mode, seed,
+                                                         partial(compute_metrics, gap_limit_s=recording_gap_s))
         mc = results["packet_mc"]
         edges = np.asarray(mc["bin_edges"])
         chart = go.Figure(go.Bar(x=(edges[:-1] + edges[1:]) / 2, y=mc["bin_counts"], width=np.diff(edges)))
@@ -1297,9 +1432,11 @@ with tab_monte_carlo:
         interval_col.metric("Центральні 95 % симуляцій" if ua else "Central 95% of simulations",
                             f"{mc['p025_pct']:.2f}–{mc['p975_pct']:.2f}")
         st.caption(simulation_caption(mc, ua))
+        st.caption(placement_caption(mc, ua))
 
 with tab_telemetry:
     positions = recording_positions(df)
+    results["positions"] = positions.to_numpy()
     if not positions.empty:
         st.subheader(t["flight_map"])
         st.map(positions, size=10)
@@ -1433,6 +1570,10 @@ with tab_matrix:
         "longest_gap": gap,
         "max_reception_gap_s": results["max_reception_gap_s"],
         "longest_missing_sequence_run": missing_run,
+        "latency_histogram": latency_histogram,
+        "sensitivity": [float(row["R_C2 (%)"]) for row in sens_data] if sequence_known and not blocking else [],
+        "excess_delay_events": diagnostic,
+        "phase_comparison": phase,
         "delay_summary": delay_summary,
         "delay_note": delay_note,
         "missing_sequence_run_summary": run_summary,

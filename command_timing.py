@@ -6,7 +6,7 @@ MOC = "https://www.easa.europa.eu/en/downloads/140814/en"
 COLUMNS = ["command_id", "command_sent_ms", "command_executed_ms"]
 
 
-def command_rows(frame, ua, confirmed, reference, documented, manual, rationale='', error_ms=None):
+def command_rows(frame, ua, confirmed, reference, documented, manual, rationale='', error_ms=None, doc_sign='≤', manual_sign='≤'):
     def tr(uk, en):
         return uk if ua else en
 
@@ -55,22 +55,27 @@ def command_rows(frame, ua, confirmed, reference, documented, manual, rationale=
         sample = ", ".join(missing.iloc[:3])
         actions.append(tr(f"Знайдіть бортову мітку виконання для {sample}.",
                           f"Locate onboard execution evidence for {sample}."))
-    for limit, label in [(documented, ("Межа документа", "Document limit")), (manual, ("Порівняльна межа оператора", "Operator comparison limit"))]:
+    for limit, sign, label in [(documented, doc_sign, ("Межа документа", "Document limit")), (manual, manual_sign, ("Порівняльна межа оператора", "Operator comparison limit"))]:
         if limit is None:
             continue
         margin = 0 if error_ms is None else error_ms
-        late = int((delay - margin).gt(limit).sum())
-        within = int((delay + margin).le(limit).sum())
+        lower, upper = delay - margin, delay + margin
+        late = int((lower.ge(limit) if sign == "<" else lower.gt(limit)).sum())
+        within = int((upper.lt(limit) if sign == "<" else upper.le(limit)).sum())
         ambiguous = int(end.count()) - within - late
         status = "FAIL" if late else ("PASS" if end.notna().all() else tr("Бракує даних", "Incomplete"))
         if ambiguous and not late:
             status = tr("Невизначено через похибку", "Indeterminate due to timing uncertainty")
         if error_ms is None:
+            if status == "PASS":
+                status = tr("У межах за мітками", "Within limit by timestamps")
+            elif status == "FAIL":
+                status = tr("Поза межею за мітками", "Outside limit by timestamps")
             status += tr(" · за мітками, похибку не задано", " · nominal timestamps, uncertainty unspecified")
         if label[1] == "Document limit" and not reference.strip():
             status = tr("Вкажіть документ і пункт", "Supply the document and section")
             actions.append(status + ".")
-        result = f"≤ {limit:g} {unit} · {status}"
+        result = f"{sign} {limit:g} {unit} · {status}"
         if late:
             excess = delay.max() - margin - limit
             result += tr(f" · перевищень {late} із {len(events)} виданих · {worst_id} на {excess:g} мс",
@@ -79,7 +84,9 @@ def command_rows(frame, ua, confirmed, reference, documented, manual, rationale=
                         f"Compare {worst_id} in the ground and onboard records and repeat the check on the relevant segment.")
             if action not in actions:
                 actions.append(action)
-            if margin:
+            if excess == 0:
+                result += tr(" (рівність виключено)", " (equality excluded)")
+            elif margin:
                 result += tr(" щонайменше", " at minimum")
         else:
             result += tr(f" · у межах {within} із {len(events)} виданих",
@@ -115,10 +122,12 @@ def timing_card(panel, frame, digest, ua):
         st.caption(tr("У CSV додайте колонки подій. Один запис на кожну видану команду, мітки у мс на спільній шкалі. Для інших рядків залиште три клітинки порожніми. Команду подано на 10000 мс, режим змінився на 10320 мс — виміряно 320 мс. Якщо виконання не встановлене, залиште кінцеву мітку порожньою.", "Add event columns to the session CSV, one event per issued command, with timestamps in ms on one clock. Leave the three cells empty on other rows. Sent at 10000 ms and mode changed at 10320 ms gives 320 ms. Leave execution blank when unknown."))
         st.code(",".join(COLUMNS))
         st.markdown(f"[EASA · SAIL III MoC OSO 06 · p. 14]({MOC})")
-        st.caption(tr("На с. 14 фінального MoC EASA наведено приклад обґрунтованої заявником межі транзакції < 0,5 с. Тут перевіряється максимальний час виконання з включною межею (≤).", "In the EASA example the applicant derives a transaction time < 0.5 s. The check below uses an inclusive maximum (≤) for command execution time."))
+        st.caption(tr("На с. 14 фінального MoC EASA наведено приклад обґрунтованої заявником межі транзакції < 0,5 с. Перенесіть із вашого документа значення та знак межі для тієї самої пари подій.", "In the EASA example the applicant derives a transaction time < 0.5 s. Use the value and comparison sign specified for the same pair of events in your document."))
         reference = st.text_input(tr("Документ, пункт, подія виконання та умови", "Document, section, execution event and scope"),key="cmd_reference")
         documented = st.number_input(tr("Максимум за документом, мс (за наявності)", "Documented maximum, ms (if applicable)"), min_value=0.001,value=None,key="cmd_doc_ms")
         manual = st.number_input(tr("Максимум оператора для порівняння, мс", "Operator comparison maximum, ms"),min_value=0.001,value=None,key="cmd_manual_ms")
+        doc_sign = st.selectbox(tr("Знак межі в документі", "Document comparison sign"), ["≤", "<"], key="cmd_doc_sign") if documented is not None else "≤"
+        manual_sign = st.selectbox(tr("Знак межі оператора", "Operator comparison sign"), ["≤", "<"], key="cmd_manual_sign") if manual is not None else "≤"
         rationale = st.text_input(tr("Чим обґрунтовано межу оператора для цієї ділянки? (необов’язково)",
                                      "What justifies the operator limit for this segment? (optional)"),
                                   key="cmd_rationale") if manual is not None else ""
@@ -128,7 +137,7 @@ def timing_card(panel, frame, digest, ua):
                                    help=tr("Введіть обґрунтовану межу для різниці часу в цьому записі. Якщо вона невідома, залиште поле порожнім.",
                                            "Enter a supported error bound on the time difference for this recording. Leave blank if unknown."))
         confirmed = st.checkbox(tr("Цей CSV містить усі видані команди ділянки, час синхронізовано, виконання визначено за зміною стану борту", "This CSV covers all issued commands for the segment, clocks are aligned and execution is identified by aircraft state change"),key="cmd_scope_"+digest)
-        rows = command_rows(frame,ua,confirmed,reference,documented,manual,rationale,error_ms)
+        rows = command_rows(frame,ua,confirmed,reference,documented,manual,rationale,error_ms,doc_sign,manual_sign)
         for uk,en,value in rows:
             st.write(f"{tr(uk,en)} · {value}")
         return rows

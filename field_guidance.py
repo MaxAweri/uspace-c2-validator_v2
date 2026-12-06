@@ -4,6 +4,18 @@ from config import SORA_TABLE_14, sora_step_url
 from mission import ANNEX_E, INDICATIONS
 
 GUIDES = [
+    ("packet_limit_mode", "packet_method",
+     "Оберіть джерело межі для P95 додаткової затримки. Для відтворення навчального тесту оберіть указаний у ньому профіль. Для своєї методики виберіть власну межу та зазначте її підставу.",
+     "Choose the basis for the P95 excess delay limit. To reproduce a training test, select the profile specified for it. For your own procedure, select a custom limit and cite its basis."),
+    ("packet_limit_reference", "packet_method",
+     "Вкажіть документ, редакцію й пункт, де задано межу саме для P95 додаткової затримки повідомлень. Приклад запису для навчального тесту — «Протокол А, ред. 1, § 2 — P95 ≤ 500 мс».",
+     "Cite the document, revision and section specifying the P95 excess message delay limit. Example entry for a training test: “Protocol A, rev. 1, § 2 — P95 ≤ 500 ms”."),
+    ("radio_interval_(mode|limit|reference)", "engineering", "Виберіть найбільший допустимий час між спостереженнями. Наприклад, інтервал 4,755 с вкладається у навчальну межу 5 с. Для реальної оцінки вкажіть підставу з плану випробувань.", "Choose the maximum interval between observations. For example, 4.755 s falls within the illustrative 5 s limit. Cite the test plan when applying an actual requirement."),
+    ("phase_[0-9a-f]+_(enabled|reference_start|reference_end|phase_start|phase_end)", "engineering",
+     "Візьміть межі двох подій з цього сеансу, у секундах від першої бортової мітки. Наприклад, [12, 32) і [32, 52). Локальний P05 показує варіацію в ділянці, контрольний P05 зберігає міжділянковий зсув. Перевірте стабільність годинників.",
+     "Use the event boundaries from this session, in seconds from the first onboard timestamp, e.g. [12, 32) and [32, 52). Local P05 measures within-window variation; reference P05 retains between-window shifts. Check clock stability."),
+    ("cmd_(doc|manual)_sign", "timing", "Перенесіть знак з умови. Рівно 500 мс задовольняє ≤ 500 мс, але виходить за строгу межу < 500 мс.", "Use the sign from the criterion. Exactly 500 ms satisfies ≤ 500 ms and falls outside < 500 ms."),
+    ("recording_.*_(changed|change_detail|retest)|config_history", "moc_scope", "Звірте конфігурацію із протоколом. Наприклад, після заміни антени вкажіть, що було встановлено під час першого запису, та ідентифікатор повторного сеансу. Посилання вносить оператор.", "Compare the configuration with the test record. For an antenna replacement identify the original antenna and cite the repeat session. The operator supplies the reference."),
     ("cmd_error_ms_.*", "timing", "Вкажіть верхню межу похибки саме різниці міток після синхронізації з урахуванням дрейфу та роздільності запису. Наприклад, 605 ± 20 мс дає 585–625 мс: результат щодо межі 600 мс невизначений. Це інженерна оцінка для сеансу.", "Enter a bound on the timestamp difference after synchronisation, including drift and recording resolution. For example, 605 ± 20 ms spans 585–625 ms, so the decision at 600 ms is indeterminate. This is a session-specific engineering estimate."),
     ("cmd_rationale", "timing", "Для використання межі у висновку про ділянку вкажіть документ і причину. Наприклад, час для переходу в режим утримання за процедурою підходу. Для порівняння журналів поле можна залишити порожнім.", "To apply the limit to this segment cite its basis, for example the time allowed for entering hold mode under the approach procedure. Leave blank for a comparison of logs."),
     ('trial_panel|trial_enabled', 'trial', 'Виберіть ділянку місії й подію, яку хочете виміряти. Наприклад, для підходу до місця доставки запишіть час команди пульта та момент зміни режиму на борту на спільній шкалі. Позначте початок і кінець підходу. Увімкніть план, щоб вибрати властивість і описати умови.', 'Choose the mission segment and event to measure. For example, on a delivery approach record the controller command and onboard mode change on a common clock. Mark the start and end of the approach. Enable the plan to select the property and conditions.'),
@@ -252,12 +264,18 @@ GUIDES = [
     ("test_profile", "engineering",
      "Виберіть набір інженерних умов порівняння або власні значення. Наприклад, для нашої пари тестів використано 1000 мс і 2,5 Гц. Звірте придатність до вашої місії окремо.",
      "Select engineering comparison settings or enter your own. Our paired tests use 1000 ms and 2.5 Hz. Mission suitability needs its own justification."),
-    ("custom_delay_ms", "engineering",
-     "Задайте межу для P95 додаткової затримки після корекції зсуву. Приклад тесту: 1000 мс. Час від події до появи попередження вимірюють окремо.",
-     "Set the threshold for baseline-corrected P95 excess delay. Test example: 1000 ms. Event-to-display timing is measured separately."),
-    ("custom_rate_hz", "rate",
-     "Введіть очікувану кількість повідомлень за секунду. Наприклад, 1000 / 400 мс = 2,5 Гц. Вкажіть джерело цього інтервалу у блоці потоку.",
-     "Enter expected messages per second, e.g. 1000 / 400 ms = 2.5 Hz. Cite the interval source under Message stream."),
+    (r"(?:(?:pick|manual)_\d+_)?(?:custom_delay_ms|override_delay_.*)", "packet_method",
+     "Візьміть поріг із методики перевірки. Наприклад, виміряний P95 600 мс перевищує межу 500 мс і вкладається в межу 1000 мс. Сам P95 в обох випадках дорівнює 600 мс. Інше значення можна ввести вручну.",
+     "Use the limit in the test procedure. A measured P95 of 600 ms exceeds a 500 ms limit and meets a 1000 ms limit. The measured P95 is 600 ms in both cases. Select Other value to enter a custom limit."),
+    (r"(?:(?:pick|manual)_\d+_)?(?:custom_rate_hz|override_rate_.*)", "rate",
+     "Виберіть частоту надсилання повідомлень цього потоку або введіть власну. За інтервалу 400 мс частота становить 2,5 Гц. У MAVLink це 400 000 мкс. У блоці потоку вкажіть налаштування чи протокол, звідки взято інтервал.",
+     "Select the sending rate for this message stream or enter your own. A 400 ms interval corresponds to 2.5 Hz, or an interval of 400,000 µs in MAVLink. Cite the configuration or test protocol under Message stream."),
+    (r"(?:(?:pick|manual)_\d+_)?recording_gap_s", "packet_method",
+     "Візьміть межу з методики тесту. За межі 1 с бортовий інтервал 1,6 с зараховується до перерв повністю. За межі 1,6 с або 2 с він дає 0 с перерви. Наземні оновлення перевіряють за мітками приймання.",
+     "Use the threshold from the test procedure. At a 1 s threshold, an onboard interval of 1.6 s counts in full as a gap. At a threshold of 1.6 s or 2 s it contributes zero gap time. Use receive timestamps to assess ground updates."),
+    ("recording_gap_reference", "packet_method",
+     "Запишіть, звідки взято межу бортового інтервалу. Приклад для навчального сеансу — «План тесту А, ред. 1, § 3 — тривалий інтервал понад 1 с». Без посилання звіт позначить межу як інженерну умову тесту.",
+     "Record the basis for the onboard interval threshold. Example for a training session: “Test plan A, rev. 1, § 3 — long interval above 1 s”. With no reference, the report labels the threshold as an engineering test condition."),
     ("gnss_mode", "gnss",
      "Звірте режим навігації із записом приймача; наприклад, RTK лише для ділянки з відповідною фіксацією. Діапазон у профілі є припущенням моделі.",
      "Check the fix reported by the receiver. Use RTK only for a segment with that fix. Profile ranges are modelling assumptions."),
@@ -294,8 +312,10 @@ def show_field_guide(ua, mission):
         "density": sources["2"] + [("EASA · Population density", "https://www.easa.europa.eu/en/domains/drones-air-mobility/operating-drone/statistical-population-density-easa-member-states")],
         "c2": [oso],
         "engineering": [oso],
+        "packet_method": [("Методика пакетного тесту" if ua else "Packet test method", "https://github.com/MaxAweri/uspace-c2-validator_v2/blob/main/docs/method.md#packet-settings"), oso],
         "trial": [oso, ("Mission Planner · Telemetry Logs", "https://ardupilot.org/planner/docs/mission-planner-telemetry-logs.html")],
         "zone": [("EU 2021/664 · Articles 3, 6, 8", "https://eur-lex.europa.eu/eli/reg_impl/2021/664/2026-02-22/eng")],
+        "moc_scope": [("EASA · SAIL III · MoC OSO #06 · p. 10", "https://www.easa.europa.eu/en/downloads/140814/en")],
         "timing": [("EASA · Final SAIL III MoC OSO 06 · p. 14", "https://www.easa.europa.eu/en/downloads/140814/en")],
         "stream": [("MAVLink · GLOBAL_POSITION_INT", common + "#GLOBAL_POSITION_INT"), oso],
         "rate": [("MAVLink · MAV_CMD_SET_MESSAGE_INTERVAL", common + "#MAV_CMD_SET_MESSAGE_INTERVAL"), oso],
@@ -308,6 +328,7 @@ def show_field_guide(ua, mission):
     })
     types = {
         "ui": ("Організаційне поле застосунку.", "Application workflow field."),
+        "packet_method": ("Числову умову задає методика тесту. OSO №06 пояснює регуляторний контекст.", "The test procedure supplies the numerical criterion. OSO #06 provides the regulatory context."),
         "engineering": ("Інженерний параметр тесту. OSO №06 пояснює контекст доказу; числову межу обґрунтовує оператор.", "Engineering test parameter. OSO #06 provides evidence context; the operator substantiates the numerical limit."),
         "csv": ("Blackbox використовує заголовки декодера. Для парних міток повідомлень застосовується пакетний формат валідатора. RFC описує синтаксис CSV.", "Blackbox uses decoder field names. Paired message timestamps use the validator’s packet schema. The RFC describes CSV syntax."),
         "stream": ("Технічний опис потоку. Назву задає автор запису; OSO №06 дає контекст оцінки C2.", "Technical stream identification. The recording author supplies the name; OSO #06 gives the C2 assessment context."),
@@ -331,7 +352,7 @@ def show_field_guide(ua, mission):
         css="aside { background:color-mix(in srgb, #508acf 12%, transparent); padding:.8rem 1rem; border:1px solid #8393a6; border-radius:.5rem; } p { margin:.4rem 0; } nav a { display:inline-block; margin:.35rem 1rem 0 0; }",
         js="""export default function({parentElement, data}) {
             const box = parentElement.querySelector('aside');
-            const guides = data.guides.map(([key, ...rest]) => [new RegExp('^' + key + '$'), ...rest]);
+            const guides = data.guides.map(([key, ...rest]) => [new RegExp('^(?:' + key + ')$'), ...rest]);
             let marked;
             function clear() {
                 if (marked) marked.style.removeProperty('background-color');

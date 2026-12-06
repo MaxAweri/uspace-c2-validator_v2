@@ -1,0 +1,116 @@
+"""Diagnostics of observed packet timing. All thresholds refer to excess delay."""
+import numpy as np
+
+
+def event_note(ua):
+    return ("Кількість перевищень описує окремі записані повідомлення. PASS/FAIL за затримкою порівнює з межею P95. За однакової довжини серій вказано першу."
+            if ua else "The count covers individual recorded messages. The delay verdict compares P95 with the limit. The first longest run is shown in a tie.")
+
+
+def corrected_delays(raw, baseline=None):
+    baseline = float(np.percentile(raw, 5)) if baseline is None else float(baseline)
+    return np.maximum(np.asarray(raw, dtype=float) - baseline, 1.0), baseline
+
+
+def exceedances(delays, ids, threshold, sequence_known):
+    """A missing sequence number breaks a run. Ties retain the first run."""
+    above = np.asarray(delays) > threshold
+    n = len(above)
+    count = int(np.count_nonzero(above))
+    longest = start_id = end_id = None
+    if sequence_known:
+        longest = 0
+        indices = np.flatnonzero(above)
+        if len(indices):
+            # Group only observed adjacent rows with consecutive counters.
+            counters = np.asarray(ids)[indices]
+            breaks = np.flatnonzero((np.diff(indices) != 1) | (np.diff(counters) != 1)) + 1
+            starts = np.r_[0, breaks]
+            lengths = np.diff(np.r_[starts, len(indices)])
+            best = int(np.argmax(lengths))
+            longest = int(lengths[best])
+            start_id = int(counters[starts[best]])
+            end_id = int(counters[starts[best] + longest - 1])
+    return dict(n=n, threshold_ms=float(threshold), count=count, fraction=count / n,
+                longest_run=longest, first_seq=start_id, last_seq=end_id)
+
+
+def compare_phases(frame, windows, threshold, sequence_known):
+    """Half-open elapsed onboard-time windows. The whole-file score is independent."""
+    board = frame["timestamp_board_ms"].to_numpy()
+    elapsed = (board - board[0]) / 1000
+    starts = [windows["reference_start"], windows["phase_start"]]
+    ends = [windows["reference_end"], windows["phase_end"]]
+    if any(v is None or not np.isfinite(v) for v in starts + ends):
+        return dict(error="bounds")
+    if any(not 0 <= a < b <= elapsed[-1] for a, b in zip(starts, ends)):
+        return dict(error="bounds")
+    if max(starts) < min(ends):
+        return dict(error="overlap")
+    ref, phase = [frame.loc[(elapsed >= a) & (elapsed < b)] for a, b in zip(starts, ends)]
+    if min(len(ref), len(phase)) < 2:
+        return dict(error="sample")
+    raw = phase["timestamp_server_ms"] - phase["timestamp_board_ms"]
+    ref_raw = ref["timestamp_server_ms"] - ref["timestamp_board_ms"]
+    _, common = corrected_delays(ref_raw)
+    rows = {}
+    for mode, base in (("local", None), ("reference", common)):
+        delay, used = corrected_delays(raw, base)
+        rows[mode] = dict(baseline_ms=used, p95_ms=float(np.percentile(delay, 95)),
+                          **exceedances(delay, phase["seq_id"], threshold, sequence_known))
+    return dict(windows=windows, origin_board_ms=float(board[0]), reference_n=len(ref),
+                phase_n=len(phase), max_reception_gap_s=float(np.diff(np.sort(phase["timestamp_server_ms"])).max() / 1000),
+                **rows)
+
+
+def series_text(item, ua):
+    label = lambda uk, en: uk if ua else en
+    run = item["longest_run"]
+    series = (label("Підтвердьте послідовну нумерацію одного потоку.", "Confirm sequential numbering for one stream.")
+              if run is None else str(run))
+    if run:
+        series += f" (seq_id {item['first_seq']}–{item['last_seq']})"
+    return series
+
+
+def diagnostic_rows(item, gap, ua):
+    label = lambda uk, en: uk if ua else en
+    return [(label("Записані повідомлення понад межу", "Recorded messages above the limit"),
+             f"{item['count']} / {item['n']} ({item['fraction']:.2%}) · > {item['threshold_ms']:g} " + label("мс", "ms")),
+            (label("Найдовша серія за порядком відправлення", "Longest run in transmission order"), series_text(item, ua)),
+            (label("Найдовша пауза між прийманнями", "Longest reception gap"), f"{gap:g} " + label("с", "s"))]
+
+
+def phase_rows(phase, ua):
+    tr = lambda uk, en: uk if ua else en
+    if "error" in phase:
+        reason = {
+            "bounds": tr("Вкажіть початок і кінець обох вікон у межах запису.", "Enter both start and end times within the recording."),
+            "overlap": tr("Виберіть два вікна без перекриття.", "Select two non-overlapping windows."),
+            "sample": tr("Потрібні щонайменше дві мітки в кожному вікні.", "Each window needs at least two observations."),
+            "quality": tr("Усуньте помилки контролю якості журналу.", "Resolve the blocking recording quality checks."),
+        }[phase["error"]]
+        return [(tr("Порівняння ділянок", "Phase comparison"), reason)]
+    w = phase["windows"]
+    def interval(key):
+        return f"[{w[key+'_start']:g}, {w[key+'_end']:g}) " + tr("с", "s")
+    rows = [(tr("Контрольна / оцінювана ділянки", "Reference / assessed windows"),
+             f"{interval('reference')} (n={phase['reference_n']}) / {interval('phase')} (n={phase['phase_n']})"),
+            (tr("Початок відліку за бортом", "Onboard time origin"), f"{np.format_float_positional(phase['origin_board_ms'], trim='-')} " + tr("мс", "ms"))]
+    for mode, label in [("local", tr("P05 оцінюваної ділянки", "Assessed-window P05")),
+                        ("reference", tr("P05 контрольної ділянки", "Reference-window P05"))]:
+        row = phase[mode]
+        rows.append((label, f"{row['baseline_ms']:g} " + tr("мс", "ms") +
+                     f" · P95 {row['p95_ms']:g} " + tr("мс", "ms") +
+                     f" · > {row['threshold_ms']:g} " + tr("мс", "ms") + f": {row['count']} / {row['n']}"))
+    for mode, label in [("local", tr("Серія за місцевим P05", "Run with local P05")),
+                        ("reference", tr("Серія за контрольним P05", "Run with reference P05"))]:
+        row = phase[mode]
+        series = series_text(row, ua)
+        rows.append((label, f"{row['fraction']:.2%} · " + series))
+    rows.append((tr("Найдовша пауза на оцінюваній ділянці", "Longest gap in the assessed window"),
+                 f"{phase['max_reception_gap_s']:g} " + tr("с", "s")))
+    rows.append((tr("Умова порівняння", "Interpretation"),
+                 tr("Зміна різниці міток може включати дрейф годинників. Звірте їх стабільність за записом синхронізації.",
+                    "Changes in timestamp differences can include clock drift. Check clock stability using a synchronisation record.")))
+    return rows

@@ -1,17 +1,22 @@
 ﻿"""Printable operator summary built from the same evidence as the JSON report."""
 from io import BytesIO
 from pathlib import Path
+import json
+import hashlib
+from pypdf import PdfWriter
 from xml.sax.saxutils import escape
 
 import numpy as np
 from PIL import Image, ImageDraw
+from reportlab.graphics.shapes import Drawing, Line, Rect, String
 from reportlab.lib.utils import ImageReader
 from reportlab.platypus import Flowable
 import config
-from packet_simulation import histogram_axes, histogram_markers, histogram_range, simulation_caption
+from packet_diagnostics import diagnostic_rows, event_note, phase_rows
+from packet_simulation import histogram_axes, histogram_markers, histogram_range, simulation_caption, placement_caption
 import streamlit as st
 from mission_summary import ROW_COLOURS, ROW_NAMES, report_row_role, criterion_rows, radio_state_rows, report_sections, review_rows
-from radio_report import radio_scope
+from radio_report import radio_scope, sampling_check_text
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
@@ -99,6 +104,33 @@ def operator_summary_groups(report, ua):
     else:
         add("Чого бракує", "Missing information", tr("Властивість C2 для цієї місії ще не вибрана.", "A C2 property has yet to be selected for this mission."))
         add("Перша дія", "First action", tr("Оберіть у картці вимогу, яка відповідає питанню оператора.", "Select the requirement that addresses the operator’s question."))
+    delay_gate = next((item for item in report.get("requirements", []) if item["id"] == "C2-LAT-001"), None)
+    if delay_gate:
+        _, (_, measured, limit, verdict) = criterion_rows([delay_gate], ua)
+        add("P95 додаткової затримки", "P95 excess delay", f"{measured} · {limit} · {verdict}")
+        add("Результат перевірок журналу", "Recording check result", report.get("status"))
+    if check := report.get("sampling_check"):
+        add("Найдовший інтервал реєстрації станів", "Longest status sampling interval", sampling_check_text(check, ua))
+    timing_plot = report.get("radio_plot")
+    if timing_plot:
+        mc = report.get("radio_monte_carlo", {})
+        value = (f"{timing_plot['different_runs']} періодів різних позначок, разом {timing_plot['different_seconds']:.3f} с. "
+                 f"Найдовша пауза реєстратора {report['max_sampling_interval_s']:g} с."
+                 if ua else f"{timing_plot['different_runs']} periods with different labels, totalling {timing_plot['different_seconds']:.3f} s. "
+                 f"Longest recorder gap {report['max_sampling_interval_s']:g} s.")
+        if mc.get("samples"):
+            value += (f" Медіанна частка track/track у {mc['window_s']}-секундних вікнах: {mc['median_pct']:.1f} %."
+                      if ua else f" Median track/track share in {mc['window_s']}-second windows: {mc['median_pct']:.1f}%.")
+        add("За записом реєстратора", "Recorder observations", value)
+    phase = report.get("phase_comparison")
+    if phase and "local" in phase:
+        unit = tr("мс", "ms")
+        add("P95 на оцінюваній ділянці", "P95 on the assessed segment",
+            tr("Місцева база", "Local baseline") + f" · {phase['local']['p95_ms']:g} {unit}. " +
+            tr("Контрольна база", "Reference baseline") + f" · {phase['reference']['p95_ms']:g} {unit}.")
+    if report.get("longest_missing_sequence_run") is not None:
+        add("Найдовша серія пропущених номерів", "Longest run of missing sequence numbers",
+            str(report["longest_missing_sequence_run"]))
     rows = group("Що показав журнал", "What the recording shows")
     if report.get("report_type") == "blackbox":
         rows.extend(report["receiver_rows"])
@@ -161,18 +193,89 @@ def operator_summary(report, ua):
             for title, rows in operator_summary_groups(report, ua) for label, value in rows]
 
 
+def weight_chart(scores, ua):
+    chart = Drawing(508, 120)
+    for i, (label, score) in enumerate(zip(("A", "C", "f_L", "I"), scores)):
+        y = 91 - 23*i
+        chart.add(String(16,y,label,fontName="ReportText",fontSize=10))
+        chart.add(Rect(46,y-1,370,10,fillColor=colors.HexColor("#EBF0F4"),strokeColor=None))
+        chart.add(Rect(46,y-1,3.7*score,10,fillColor=colors.HexColor("#355F86"),strokeColor=None))
+        chart.add(String(428,y,f"{score:.2f}",fontName="ReportText",fontSize=10))
+    chart.add(String(46,4,"R_C2, бали (0–100)" if ua else "R_C2, points (0–100)",fontName="ReportText",fontSize=9))
+    return chart
+
+
+def position_chart(positions, ua):
+    left, bottom, w, h = 67, 29, 382, 112
+    drawing = Drawing(508, 166)
+    coords = np.asarray(positions)
+    lat, lon = coords[:, 0], coords[:, 1]
+    mask = np.isfinite(lat) & np.isfinite(lon) & (abs(lat) <= 90) & (abs(lon) <= 180)
+    if not mask.any():
+        return None
+    lat, lon = lat[mask], lon[mask]
+    def scale(v, size):
+        lo, hi = v.min(), v.max()
+        return np.full(len(v), size/2) if lo == hi else (v-lo)/(hi-lo)*(size-1)
+    bitmap = Image.new("RGB", (w*3, h*3), "white")
+    pen = ImageDraw.Draw(bitmap)
+    for x, y in zip(scale(lon, w*3), h*3-1-scale(lat, h*3)):
+        pen.ellipse((x-1,y-1,x+1,y+1),fill="#355F86")
+    from reportlab.graphics.shapes import Image as VectorImage
+    drawing.add(VectorImage(left, bottom, w, h, bitmap))
+    drawing.add(Rect(left,bottom,w,h,fillColor=None,strokeColor=colors.grey,strokeWidth=.4))
+    for x,y,txt,anchor in [(left,bottom-12,f"{lon.min():.6f}","start"),
+                           (left+w,bottom-12,f"{lon.max():.6f}","end"),
+                           (left-3,bottom,f"{lat.min():.6f}","end"),
+                           (left-3,bottom+h-5,f"{lat.max():.6f}","end"),
+                           (left+w/2,2,"Довгота, °" if ua else "Longitude (°)","middle"),
+                           (left,bottom+h+8,"Широта, °" if ua else "Latitude (°)","start")]:
+        drawing.add(String(x,y,txt,fontName="ReportText",fontSize=9,textAnchor=anchor))
+    return drawing
+
+
+def radio_chart(edges, values, x_title, y_title, colour, top=None, marker=None):
+    """Draw adjacent numeric bins on a linear scale using printable vector shapes."""
+    left, bottom, width, height = 38, 30, 442, 70
+    chart = Drawing(508, 121)
+    ink, grid = colors.HexColor("#243747"), colors.HexColor("#D1DAE1")
+    ymax = top or max((v for v in values if v is not None), default=0) or 1
+    def label(x, y, text, align="start"):
+        chart.add(String(x, y, text, fontName="ReportText", fontSize=9, fillColor=ink, textAnchor=align))
+    def xpos(v):
+        return left + width * (v - edges[0]) / (edges[-1] - edges[0])
+    for f in (0, .5, 1):
+        y = bottom + height*f
+        chart.add(Line(left, y, left+width, y, strokeColor=grid, strokeWidth=.6))
+        label(left-4, y-3, f"{f*ymax:.3g}", "end")
+    for a, b, v in zip(edges, edges[1:], values):
+        if v is not None and v > 0:
+            chart.add(Rect(xpos(a), bottom, max(.01, xpos(b)-xpos(a)-.25), height*v/ymax,
+                           fillColor=colors.HexColor(colour), strokeColor=None))
+    for f in (0, .25, .5, .75, 1):
+        x=edges[0]+f*(edges[-1]-edges[0])
+        label(xpos(x), bottom-12, f"{x:.4g}", "middle")
+    label(left, bottom+height+8, y_title)
+    label(left+width/2, 3, x_title, "middle")
+    if marker is not None:
+        chart.add(Line(xpos(marker), bottom, xpos(marker), bottom+height,
+                       strokeColor=colors.HexColor("#A13736"), strokeWidth=1, strokeDashArray=[3,2]))
+    return chart
+
+
 class PacketDelayPlot(Flowable):
     """Fixed print resolution for observations, selectable vector text for axes."""
-    def __init__(self, seconds, delay, ua):
+    def __init__(self, seconds, delay, threshold, ua, gap_indices):
+        self.gap_indices = gap_indices
         super().__init__()
         self.width, self.height = 497, 151
-        self.seconds, self.delay, self.ua = seconds, delay, ua
+        self.seconds, self.delay, self.threshold, self.ua = seconds, delay, threshold, ua
 
     def draw(self):
         canvas = self.canv
         left, bottom, width, height = 38, 34, 449, 96
         duration = self.seconds[-1]
-        maximum = max(1, float(np.max(self.delay)))
+        maximum = max(self.threshold, float(np.max(self.delay))) * 1.08
         canvas.setFont("ReportText", 9)
         canvas.setFillColor(colors.HexColor("#000000"))
         canvas.drawString(left, bottom + height + 8, "Додаткова затримка, мс" if self.ua else "Additional delay, ms")
@@ -184,7 +287,7 @@ class PacketDelayPlot(Flowable):
         pen = ImageDraw.Draw(bitmap)
         xs = np.rint(self.seconds / duration * (w - 1)).astype(int)
         ys = np.rint((1 - self.delay / maximum) * (h - 1)).astype(int)
-        for i in np.flatnonzero(np.diff(self.seconds) > config.MIN_OUTAGE_GAP_S):
+        for i in self.gap_indices:
             pen.rectangle((int(xs[i]), 0, int(xs[i+1]), h-1), fill="#D9D9D9")
         for fraction in (0, 0.5, 1):
             y = round((1 - fraction) * (h - 1))
@@ -192,6 +295,9 @@ class PacketDelayPlot(Flowable):
             canvas.drawRightString(left - 4, bottom + height * fraction - 3, f"{fraction*maximum:.4g}")
         for fraction in (0, 0.25, 0.5, 0.75, 1):
             canvas.drawCentredString(left + width * fraction, bottom - 13, f"{fraction*duration:.4g}")
+        limit_y = round((1 - self.threshold / maximum) * (h - 1))
+        for x in range(0, w, 24):
+            pen.line((x, limit_y, min(x+13, w-1), limit_y), fill="#AD3030", width=3)
         for x, y in zip(xs, ys):
             pen.ellipse((int(x)-2, int(y)-2, int(x)+2, int(y)+2), fill="#385D8A")
         canvas.drawImage(ImageReader(bitmap), left, bottom, width, height)
@@ -317,7 +423,7 @@ class PacketRadar(Flowable):
             c.drawCentredString(x + radius * tick / 100, y - 9, str(tick))
 
 
-def build_pdf(report, ua, packet_results=None):
+def build_pdf(report, ua, packet_results=None, source_csv=None):
     def tr(uk, en):
         return uk if ua else en
 
@@ -402,10 +508,38 @@ def build_pdf(report, ua, packet_results=None):
             section(tr("Стани радіолінії","Radio link states"))
             rows = radio_state_rows(report, ua)
             grid(rows,[125,125,100,158],True)
+            timing = report.get("radio_plot")
+            seconds_axis = tr("Час від початку запису, с", "Elapsed recorder time (s)")
+            def figure(title, chart, caption):
+                story.append(KeepTogether([Spacer(1, 8), para(title, 11, bold=True), chart, para(caption, 9)]))
+            if timing:
+                edges = timing["edges_s"]
+                bin_s = edges[1] - edges[0]
+                figure(tr("Коли позначки борту й землі різнилися", "When airborne and ground labels differed"),
+                       radio_chart(edges, timing["different_pct"], seconds_axis,
+                                   tr("Частка часу з різними позначками, %", "Time with different labels (%)"),
+                                   "#355F86", top=100),
+                       (f"Суміжних періодів розбіжності: {timing['different_runs']}. Сумарно {timing['different_seconds']:.3f} с. "
+                        f"Стовпчик — частка часу у відрізку {bin_s:.2f} с. Стан діє до наступної мітки."
+                        if ua else f"{timing['different_runs']} periods of differing labels, totalling {timing['different_seconds']:.3f} s. "
+                        f"Bars show the time share in each {bin_s:.2f} s bin. Each label is held until the next observation."))
+                figure(tr("Інтервали між записами реєстратора", "Recorder sampling intervals"),
+                       radio_chart(edges, timing["max_gap_s"], seconds_axis,
+                                   tr("Найдовший інтервал у відрізку, с", "Longest interval per bin (s)"), "#446E79"),
+                       (f"Найбільший інтервал {report['max_sampling_interval_s']:g} с, медіана {report['median_sampling_interval_s']:g} с. "
+                        "Кожен інтервал віднесено до часу його завершення. Порожній відрізок не містить кінцевих міток."
+                        if ua else f"Maximum {report['max_sampling_interval_s']:g} s, median {report['median_sampling_interval_s']:g} s. "
+                        "Intervals are plotted at their end time. Empty bins contain no interval endpoints."))
             mc = report["radio_monte_carlo"]
             if mc["samples"]:
-                story.append(para(tr("Монте-Карло · медіанна частка часу track/track", "Monte Carlo · median time in track/track")
-                                  + f" · {mc['median_pct']:.1f}% ({mc['samples']} × {mc['window_s']} s, seed {mc['seed']})"))
+                figure(tr("Монте-Карло · стани track/track", "Monte Carlo · track/track labels"),
+                       radio_chart(mc["bin_edges_pct"], mc["window_counts"],
+                                   tr("Частка часу track/track у вікні, %", "Share of window time in track/track (%)"),
+                                   tr("Кількість вікон", "Number of windows"), "#355F86", marker=mc["median_pct"]),
+                       (f"Пунктир — медіана {mc['median_pct']:.1f} %. Вибрано {mc['samples']} вікон по {mc['window_s']} с "
+                        f"з цього запису (seed {mc['seed']}). Вікна можуть перекриватися."
+                        if ua else f"Dashed line: median {mc['median_pct']:.1f}%. Sample of {mc['samples']} windows of "
+                        f"{mc['window_s']} s from this recording (seed {mc['seed']}). Windows may overlap."))
             story.extend([Spacer(1,10),para(tr("Інтервал віднесено до стану на його початку. Для оцінки затримки й повноти потрібен журнал окремих повідомлень із часовими мітками та номерами.",
                                                "Intervals are attributed to their starting state. Assessing delay and completeness requires individual message timestamps and sequence numbers."))])
         else:
@@ -417,6 +551,12 @@ def build_pdf(report, ua, packet_results=None):
                 story.append(para(report["missing_sequence_run_summary"]))
             if report.get("gap_summary"):
                 story.append(para(report["gap_summary"]))
+            if report.get("excess_delay_events"):
+                grid(diagnostic_rows(report["excess_delay_events"], report["max_reception_gap_s"], ua), [225, 283])
+                story.append(para(event_note(ua), 9))
+            if report.get("phase_comparison"):
+                story.append(para(tr("Порівняння ділянок одного запису", "Comparison of phases within the recording"), 11, bold=True))
+                grid(phase_rows(report["phase_comparison"], ua), [200, 308])
             groups = [(tr("Основні перевірки журналу","Primary recording checks"), True),
                       (tr("Довідкові показники","Supplementary indicators"), False)]
             for label, primary in groups:
@@ -432,10 +572,12 @@ def build_pdf(report, ua, packet_results=None):
                     if (len(board) >= 2 and len(board) == len(delay) and np.all(np.isfinite(board))
                             and np.all(np.isfinite(delay)) and np.all(np.diff(board) >= 0) and board[-1] > board[0]):
                         seconds = (board - board[0]) / 1000
-                        gaps = np.any(np.diff(seconds) > config.MIN_OUTAGE_GAP_S)
+                        gap_limit_s = inputs.get("recording_gap_s", config.MIN_OUTAGE_GAP_S)
+                        gap_indices = np.flatnonzero(np.diff(board) / 1000 > gap_limit_s)
+                        gaps = bool(gap_indices.size)
                         flat = np.all(delay == delay[0])
                         alternating = len(delay) >= 4 and np.array_equal(delay[2:], delay[:-2])
-                        compact = not gaps and (flat or alternating)
+                        compact = not gaps and (flat or alternating) and not np.any(delay > inputs["l_threshold_ms"])
                         if compact:
                             values, counts = np.unique(delay, return_counts=True)
                             unit = tr("мс", "ms")
@@ -446,15 +588,15 @@ def build_pdf(report, ua, packet_results=None):
                             if values[0] == 1:
                                 caption += tr("1 мс — нижня межа розрахунку. ", "1 ms is the calculation floor. ")
                         else:
-                            caption = tr("Точки — повідомлення. ", "Dots represent messages. ")
+                            caption = tr("Точки — повідомлення, пунктир — межа тесту. ", "Dots are messages; the dashed line marks the test limit. ")
                             if gaps:
-                                caption += tr("Сіра смуга — немає записів", "Grey band — no records") + f" (Δt > {config.MIN_OUTAGE_GAP_S:g} " + tr("с). ", "s). ")
+                                caption += tr("Сіра смуга — немає записів", "Grey band — no records") + f" (Δt > {gap_limit_s:g} " + tr("с). ", "s). ")
                         caption += (tr("Унікальних номерів / очікуваних повідомлень", "Unique sequence numbers / expected messages") +
                                     f" · {packet_results['unique_count']} / {packet_results['expected_count']}. " +
                                     f"P95 · {packet_results['l_p95']:g} " + tr("мс", "ms") +
                                     tr(". Тестовий поріг P95", ". P95 test threshold") + f" · {inputs['l_threshold_ms']:g} " + tr("мс.", "ms."))
                         story.append(KeepTogether([Spacer(1, 6), para(tr("Затримка повідомлень після корекції базового зсуву", "Message delay after baseline correction"), 11, "#000000", bold=True),
-                                                   *([] if compact else [PacketDelayPlot(seconds, delay, ua)]),
+                                                   PacketDelayPlot(seconds, delay, inputs["l_threshold_ms"], ua, gap_indices),
                                                    para(caption, 9), Spacer(1, 7)]))
                     else:
                         story.append(para(tr("Для часового графіка потрібні скінченні значення та послідовні бортові мітки часу.", "The timeline requires finite measurements and ordered aircraft timestamps."), 9))
@@ -468,11 +610,38 @@ def build_pdf(report, ua, packet_results=None):
                     ]))
                 rows = criterion_rows(items, ua)
                 grid(rows,[271,74,70,93],True)
+    if report.get("latency_histogram"):
+        hist = report["latency_histogram"]
+        story.append(KeepTogether([para(tr("Розподіл додаткової затримки", "Excess delay distribution"), 12, bold=True),
+            radio_chart(hist["edges"], hist["counts"], tr("Додаткова затримка, мс", "Excess delay (ms)"),
+                        tr("Кількість повідомлень", "Messages"), "#355F86"),
+            para(tr("Кількість спостережень у кожному інтервалі затримки.", "Observations per delay bin."), 9)]))
+    if report.get("sensitivity"):
+        values = report["sensitivity"]
+        story.append(KeepTogether([para(tr("Чутливість до вагових коефіцієнтів", "Sensitivity to weighting factors"),12,bold=True),
+            weight_chart(values, ua),
+            para(tr("До вказаної ваги додано ", "Added to the indicated weight: ") +
+                 f"{config.SENSITIVITY_DELTA:g}" + tr(". Ваги повторно нормовано.", ". Weights then renormalised."), 9)]))
+        met = report["metrics"]
+        grid([(tr("Зважена сума / геометричне середнє / мінімум", "Weighted sum / geometric mean / minimum"),
+               " / ".join(f"{met[key]:.2f}" for key in ("R_linear_pct", "R_geom_pct", "R_min_pct")))], [240,268])
+    if report.get("control_checks"):
+        grid([(tr("Перевірка якості", "Quality check"),tr("Значення", "Value"),tr("Результат", "Result"))] +
+             [(row["id"] + " · " + row["measurement"], f"{row['value']:.3g} {row['unit']}", "PASS" if row["passed"] else "FAIL") for row in report["control_checks"]],
+             [200,154,154],True)
+    positions = (packet_results or {}).get("positions", report.get("positions", []))
+    if len(positions):
+        drawing = position_chart(positions, ua)
+        if drawing is not None:
+            story.append(KeepTogether([para(tr("Записані координати", "Recorded positions"), 12, bold=True), drawing,
+                para(tr("Точки відповідають координатам із CSV. Пропущені позиції не відновлюються.",
+                        "Dots represent positions from the CSV. Missing positions are not interpolated."), 9)]))
     mc = report.get("monte_carlo") or {}
     if mc.get("model") == "packet_tail_delay_v1":
         story.append(KeepTogether([
             para(config.TRANSLATIONS["Українська" if ua else "English"]["monte_carlo_title"], 12, "#000000", bold=True),
             SimulationHistogram(mc, ua), para(simulation_caption(mc, ua), 9),
+            *([para(placement_caption(mc, ua), 9)] if "sample_count" in mc else []),
         ]))
     if report.get("reviewer_confirmations"):
         section(tr("Рецензування","Review"))
@@ -505,15 +674,28 @@ def build_pdf(report, ua, packet_results=None):
         canvas.drawString(left, 20, tr("Версія застосунку ", "Application version ") + str(report["tool_version"]))
         canvas.drawRightString(right, 20, tr("Сторінка ", "Page ") + str(document.page))
     doc.build(story,onFirstPage=footer,onLaterPages=footer)
-    return buf.getvalue()
+    writer = PdfWriter(clone_from=BytesIO(buf.getvalue()))
+    writer.add_attachment("evidence.json", json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False).encode("utf-8"))
+    if source_csv is not None and hashlib.sha256(source_csv).hexdigest() == report.get("dataset_hash"):
+        writer.add_attachment(Path(report["dataset_name"]).name, source_csv)
+    pdf = BytesIO()
+    writer.write(pdf)
+    return pdf.getvalue()
 
 
 def pdf_download(report, ua, packet_results=None):
     try:
-        data = build_pdf(report, ua, packet_results)
+        uploaded = st.session_state.get(f"csv_uploader_{st.session_state.get('project_epoch', 0)}")
+        data = build_pdf(report, ua, packet_results, uploaded.getvalue() if uploaded is not None else None)
     except FileNotFoundError:
         st.error("Для PDF потрібен шрифт Arial або DejaVu Sans." if ua else "PDF export requires Arial or DejaVu Sans.")
         return
+    if report.get("dataset_hash") and uploaded is not None:
+        st.caption("PDF містить вкладення з вихідним CSV і даними оцінки." if ua else "The PDF includes the original CSV and assessment data as attachments.")
+    fingerprint = hashlib.sha256(json.dumps(report, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:10]
+    limit = (report.get("inputs") or {}).get("l_threshold_ms")
+    sampling = (report.get("sampling_check") or {}).get("limit_s")
+    suffix = f"_P95-{limit:g}ms" if limit is not None else (f"_interval-{sampling:g}s" if sampling is not None else "")
     st.download_button("Завантажити звіт (PDF)" if ua else "Download report (PDF)", data=data,
-                       file_name=f"{Path(report.get('dataset_name', 'mission')).stem}_C2.pdf", mime="application/pdf",
+                       file_name=f"{Path(report.get('dataset_name', 'mission')).stem}_C2{suffix}_{fingerprint}.pdf", mime="application/pdf",
                        key="download_c2_pdf")
