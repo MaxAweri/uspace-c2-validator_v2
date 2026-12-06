@@ -886,8 +886,8 @@ elif not is_radio:
     gap_reference = profile_fields.text_input(
         "Підстава межі інтервалу · умова тесту або документ і пункт" if ua else "Interval threshold basis · test condition or document and section",
         key="recording_gap_reference")
-    profile_fields.caption("До часу перерв зараховується весь інтервал між сусідніми бортовими мітками, якщо він перевищує вибрану межу. Значення у списку — приклади для технічного тесту."
-                           if ua else "A gap counts in full when adjacent onboard timestamps are farther apart than the selected threshold. The listed values are engineering examples.")
+    profile_fields.caption("До часу перерв зараховується весь інтервал між сусідніми бортовими мітками, якщо він перевищує вибрану межу. Виберіть або введіть значення з методики випробування."
+                           if ua else "A gap counts in full when adjacent onboard timestamps are farther apart than the selected threshold. Select or enter the threshold specified in the test procedure.")
     rate_reference = evidence_context["recording"].get("rate_source") or (
         "Джерело для цього потоку поки невідоме. Звірте частоту з налаштуваннями передавача або описом генератора."
         if ua else "Source for this stream unknown. Check the sender settings or generator specification.")
@@ -928,21 +928,17 @@ radio_condition = None
 if is_radio:
     panel = panels["analysis"].container(border=True)
     labels = dict(off="Описати запис без порога" if ua else "Describe the recording without a limit",
-                  overview="Огляд станів · до 5 с між записами" if ua else "Status overview · up to 5 s between samples",
-                  detail="Детальніше спостереження · до 2 с" if ua else "Closer observation · up to 2 s",
                   custom="Власна межа реєстрації" if ua else "Custom sampling limit")
+    if st.session_state.get("radio_interval_mode") in ("overview", "detail"):
+        st.session_state.radio_interval_mode = "off"
     mode = panel.selectbox("Вимога до інтервалу запису станів" if ua else "Status sampling interval requirement",
                            list(labels), format_func=labels.get, key="radio_interval_mode")
-    if mode != "off":
-        if mode == "custom":
-            limit = panel.number_input("Максимальний інтервал, с" if ua else "Maximum interval (s)", min_value=0.001, value=None, format="%.3f", key="radio_interval_limit")
-            reference = panel.text_input("Підстава межі" if ua else "Basis for the limit", key="radio_interval_reference").strip()
-        else:
-            limit = {"overview":5.0, "detail":2.0}[mode]
-            reference = ""
+    if mode == "custom":
+        limit = panel.number_input("Максимальний інтервал, с" if ua else "Maximum interval (s)", min_value=0.001, value=None, format="%.3f", key="radio_interval_limit")
+        reference = panel.text_input("Підстава межі" if ua else "Basis for the limit", key="radio_interval_reference").strip()
         radio_condition = dict(mode=mode, limit_s=limit, reference=reference)
         if active == "analysis":
-            st.info("Порівнюємо найдовший час між сусідніми записами станів з обраною межею. 5 і 2 с — навчальні інженерні умови. Для своєї місії вкажіть потрібний інтервал і підставу. Результат стосується деталізації запису." if ua else "Compare the longest interval between status samples with the selected limit. The 5 s and 2 s options are illustrative engineering criteria. For your mission enter the required interval and its basis. The result describes recording resolution.")
+            st.info("Порівнюємо найдовший час між сусідніми записами станів з обраною межею. Укажіть допустимий інтервал і джерело для цієї місії. Результат стосується деталізації запису." if ua else "Compare the longest interval between status samples with the selected limit. Enter the permitted interval and its source for this mission. The result describes recording resolution.")
 phase_windows = None
 if not is_radio:
     with panels["analysis"].expander("Порівняти ділянки одного запису" if ua else "Compare phases of one recording"):

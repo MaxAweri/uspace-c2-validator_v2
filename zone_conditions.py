@@ -15,7 +15,7 @@ KINDS = {
 
 GAP_MODES = {
     "source": ("Межа з документа для цієї операції", "Limit from the applicable document"),
-    "demo": ("Інженерний приклад · 1 с", "Engineering example · 1 s"),
+    "unknown": ("Межу не визначено", "Limit unspecified"),
     "manual": ("Власна інженерна межа", "Custom engineering limit"),
 }
 
@@ -41,13 +41,16 @@ def zone_card(panel, ua, uploaded):
                 if k in ("capability","operating","other") and st.checkbox(
                         ("Перевірити максимальну паузу між прийманнями на землі",
                          "Check the maximum ground reception gap")[i], key="zone_gap_enabled_"+k):
+                    mode_key = "zone_gap_mode_" + k
+                    if st.session_state.get(mode_key) == "demo":
+                        st.session_state[mode_key] = "unknown"
                     mode = st.selectbox(("Джерело межі паузи","Gap limit basis")[i], GAP_MODES,
-                                        format_func=lambda code: GAP_MODES[code][i],key="zone_gap_mode_"+k)
-                    st.caption(("Пауза — час між двома послідовними прийманнями обраного потоку на землі. Приклад: 0,986 с проходить тест ≤ 1 с, але перевищує 0,8 с. Одна секунда — демонстраційне значення. Ст. 8(3) стосується частоти сервісу мережевої ідентифікації.",
-                                "A gap is the time between successive ground receptions in the selected stream. A 0.986 s gap passes a 1 s maximum and exceeds 0.8 s. One second is an illustrative value. Article 8(3) concerns network identification service update frequency.")[i])
+                                        format_func=lambda code: GAP_MODES[code][i],key=mode_key)
+                    st.caption(("Пауза — час між двома послідовними прийманнями обраного потоку на землі. Зазначте межу з публікації для цієї зони або оберіть власну інженерну межу. Ст. 8(3) стосується частоти сервісу мережевої ідентифікації.",
+                                "A gap is the time between successive ground receptions in the selected stream. Enter the limit published for this zone or select a custom engineering limit. Article 8(3) concerns network identification service update frequency.")[i])
                     st.markdown(f"[EU 2021/664 · Art. 8(3)]({RULE})")
                     entry["gap_mode"] = mode
-                    entry["limit_s"] = 1.0 if mode == "demo" else st.number_input(("Межа паузи, с","Gap limit, s")[i],min_value=0.000001,value=None,format="%.6f",key=("zone_manual_limit_" if mode=="manual" else "zone_limit_")+k)
+                    entry["limit_s"] = None if mode == "unknown" else st.number_input(("Межа паузи, с","Gap limit, s")[i],min_value=0.000001,value=None,format="%.6f",key=("zone_manual_limit_" if mode=="manual" else "zone_limit_")+k)
                     if uploaded is not None:
                         import hashlib
                         digest = hashlib.sha256(uploaded.getbuffer()).hexdigest()

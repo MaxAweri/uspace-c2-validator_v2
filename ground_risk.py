@@ -156,7 +156,7 @@ def ground_risk_block(panel, active, ua, aircraft):
             status, value, row, col = evaluate(dimension, speed, area, density)
     if active:
         if area == "density":
-            st.info(tr("Накладіть межі зони на сітку населення. Якщо в охоплених клітинках 8, 45 і 120 осіб/км², введіть 120 (навчальний приклад). Вкажіть схему меж, видавця шару, рік, розмір клітинки та посилання. Позначте клітинку з максимумом.", "Overlay the footprint on the population grid. For example, for cells with 8, 45 and 120 people/km² enter 120. Cite the footprint, publisher, year, cell size and layer link. Mark the maximum cell."))
+            st.info(tr("Накладіть межі зони на сітку населення. Якщо в охоплених клітинках 8, 45 і 120 осіб/км², введіть 120. Вкажіть схему меж, видавця шару, рік, розмір клітинки та посилання. Позначте клітинку з максимумом.", "Overlay the footprint on the population grid. For example, for cells with 8, 45 and 120 people/km² enter 120. Cite the footprint, publisher, year, cell size and layer link. Mark the maximum cell."))
         elif area == "controlled":
             st.info(tr("Приклад: увесь обсяг зони на землі в межах закритого полігона. Додайте схему меж та пункт плану, що визначає контроль входів і доступ залучених осіб.", "Example: the entire footprint lies inside a closed test site. Cite its boundary map and the plan controlling entry and access for involved people."))
         else:

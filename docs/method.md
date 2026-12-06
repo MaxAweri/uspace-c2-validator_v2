@@ -48,3 +48,7 @@ JSON картки має формат `uspace-c2-mission`, версію `1` і �
 Нехай u — час попереднього оновлення, v — час наступного, L — межа очікування. До перевищення входить перетин [u + L, v) з ділянкою оцінки та відомим інтервалом реєстрації. Сума тривалостей, поділена на охоплений записом час, дає частку часу понад межу. Між сегментами та за краями запису охоплення невідоме. Результат характеризує спостереження в точці приймання. Джерело числової межі й охоплення мають відповідати місії.
 
 For a single message stream, supply ground arrival timestamps in milliseconds. Within a recorder segment, logging is assumed continuous. Supply separate segment IDs for known interruptions. The diagnostic clips the time beyond the limit to the receiver-clock window. Percentages use assessed time only. The optional new-message mode requires one unwrapped counter without resets. A 4 s observed gap at a 1 s limit contributes 3 s of excess. [Mission Planner · Telemetry Logs](https://ardupilot.org/planner/docs/mission-planner-telemetry-logs.html)
+
+У картках попередніх версій значення походження «Навчальні припущення» імпортується як «Походження не уточнено». Старі демонстраційні межі очікування й інтервалу запису не застосовуються. Щоб оцінити перевищення, введіть межу та її підставу для цієї операції.
+
+Older mission cards with a training origin load with the origin unspecified. Retired example waiting and sampling limits are cleared. Enter the applicable limit and its basis to assess exceedances.

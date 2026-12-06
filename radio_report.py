@@ -220,10 +220,7 @@ def sampling_check_text(check, ua):
     limit = check["limit_s"]
     unit = "с" if ua else "s"
     bound = f"≤ {limit:g} {unit}" if limit is not None else ("межу не задано" if ua else "limit missing")
-    if check["mode"] == "custom":
-        source = ("Межа оператора" if ua else "Operator limit") + " · " + (check["reference"] or ("вкажіть підставу" if ua else "supply the basis"))
-    else:
-        source = "Навчальний інженерний критерій" if ua else "Illustrative engineering criterion"
+    source = ("Межа оператора" if ua else "Operator limit") + " · " + (check["reference"] or ("вкажіть підставу" if ua else "supply the basis"))
     return f"{check['verdict']} · {check['measured_s']:g} {unit} ({bound}). {source}."
 
 

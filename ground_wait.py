@@ -176,7 +176,7 @@ def wait_rows(item, ua):
     if item["peak_s"] is not None:
         rows.append((tr("Найдовше очікування / момент за наземним часом","Maximum wait / receiver time"),
                      f"{item['peak_s']:g} {sec} / {item['peak_at_s']:g} {sec}"))
-    basis = {"demo":tr("Інженерний приклад","Engineering example"), "manual":tr("Інженерна межа оператора","Operator engineering limit")}.get(item["basis"],item["basis"])
+    basis = {"manual":tr("Інженерна межа оператора","Operator engineering limit")}.get(item["basis"],item["basis"])
     if item["limit_s"] is None:
         rows.append((tr("Для підрахунку перевищень","To measure exceedances"),tr("Виберіть межу очікування та її підставу.","Select a waiting-time limit and its basis.")))
     else:
@@ -220,8 +220,8 @@ def wait_settings(panel, zone, digest, ua, has_ids, phase=None):
         key = "zone_" + entry["kind"]
         limits[key] = (entry["limit_s"], entry["source"] if mode == "source" else mode)
         labels[key] = f"{KINDS[entry['kind']][idx]} · {entry['limit_s']:g} s"
-    limits.update(unknown=(None, "unknown"), demo=(1., "demo"), manual=(None, "manual"))
-    labels.update(unknown=tr("Поки невідомо", "Unknown"), demo=tr("Інженерний приклад · 1 с", "Engineering example · 1 s"),
+    limits.update(unknown=(None, "unknown"), manual=(None, "manual"))
+    labels.update(unknown=tr("Поки невідомо", "Unknown"),
                   manual=tr("Ввести свою межу", "Enter a limit"))
     with panel.expander(tr("Очікування оновлень на землі","Waiting for ground updates"),key="gw_panel"):
         key=prefix+"basis"

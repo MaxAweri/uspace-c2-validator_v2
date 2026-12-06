@@ -20,10 +20,10 @@ REVIEW = ("reviewer", "review_notes", "review_norms", "review_window", "review_s
 OPTIONS = {
     "cmd_(doc|manual)_sign": ("≤", "<"),
     "recording_[0-9a-f]{64}_changed": ("unknown", "yes", "no"),
-    "gw_[0-9a-f]{64}_basis": ("unknown","demo","manual","zone_capability","zone_operating","zone_other"),
+    "gw_[0-9a-f]{64}_basis": ("unknown","manual","zone_capability","zone_operating","zone_other"),
     "gw_[0-9a-f]{64}_scope": ("file","segment","phase"),
     "packet_limit_mode": ("manual", *config.SCENARIO_PRESETS),
-    "radio_interval_mode": ("off", "overview", "detail", "custom"),
+    "radio_interval_mode": ("off", "custom"),
     "timing_topic": ("packet","gap","command","alert"),
     "zone_gap_mode_(capability|operating|other)": tuple(GAP_MODES),
     "trial_topic": ("mission", *TOPICS),
@@ -54,7 +54,7 @@ OPTIONS = {
     "oso06_review_III": ("signal_alert", "designer_statement"),
     "oso06_review_IV": ("dvr",),
     "oso06_review_(V|VI)": ("tc",),
-    "sail_data_origin": ("unknown", "training", "operation"),
+    "sail_data_origin": ("unknown", "operation"),
     "sail_input_mode": ("auto", "manual"),
     "recording_[0-9a-f]{64}_sequence": ("unknown", "single"),
     "operation_sail": tuple(config.OSO06_ROBUSTNESS),
@@ -119,6 +119,13 @@ def read_mission(data):
         raise ValueError("fields")
     validated = {}
     for key, value in fields.items():
+        # Withdrawn presets in version-1 cards have no operational source.
+        if key == "sail_data_origin" and value == "training":
+            value = "unknown"
+        elif value == "demo" and re.fullmatch(r"gw_[0-9a-f]{64}_basis|zone_gap_mode_(capability|operating|other)", key):
+            value = "unknown"
+        elif key == "radio_interval_mode" and value in ("overview", "detail"):
+            value = "off"
         rule = input_rule(key)
         if rule is None:
             raise ValueError(key)

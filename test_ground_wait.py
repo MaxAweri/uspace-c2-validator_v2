@@ -13,7 +13,7 @@ from test_recording_report import analyse
 class GroundWaitingTests(TestCase):
     def measure(self, times, *, limit=1., window=None, fresh=False, **fields):
         frame = pd.DataFrame(dict(timestamp_server_ms=times, **fields))
-        return ground_wait(frame, dict(limit_s=limit, window=window, fresh=fresh, basis="demo"), False)
+        return ground_wait(frame, dict(limit_s=limit, window=window, fresh=fresh, basis="manual"), False)
 
     def test_cutoffs_and_clipping(self):
         data=[0,400,4400,4800]
@@ -42,10 +42,19 @@ class GroundWaitingTests(TestCase):
         self.assertEqual((item["ignored_in_file"],item["count"],item["peak_s"]),(2,1,1.6))
         self.assertAlmostEqual(item["excess_s"],0.6)
 
+    def test_retired_assumptions_in_saved_missions(self):
+        from mission_file import read_mission
+        key = "gw_" + "a" * 64 + "_basis"
+        fields = {"sail_data_origin": "training", key: "demo", "zone_gap_mode_operating": "demo",
+                  "radio_interval_mode": "overview", "mission_objective": "survey"}
+        restored, _ = read_mission(json.dumps(dict(format="uspace-c2-mission", version=1, fields=fields)).encode())
+        self.assertEqual(restored, {**fields, "sail_data_origin": "unknown", key: "unknown",
+                                    "zone_gap_mode_operating": "unknown", "radio_interval_mode": "off"})
+
     def test_receiver_only_export(self):
         csv=b"timestamp_server_ms\n1000\n1400\n5400\n5800\n"
         digest=hashlib.sha256(csv).hexdigest()
-        fields={"lang_select":"English","gw_"+digest+"_basis":"demo",
+        fields={"lang_select":"English","gw_"+digest+"_basis":"manual", "gw_"+digest+"_limit":1.0,
                 "gw_"+digest+"_scope":"segment","gw_"+digest+"_start":2.,"gw_"+digest+"_end":4.}
         mission=json.dumps(dict(format="uspace-c2-mission",version=1,fields=fields)).encode()
         result=analyse("ground.csv",csv,mission)
@@ -68,7 +77,7 @@ class GroundWaitingTests(TestCase):
             csv=frame.to_csv(index=False).encode()
             digest=hashlib.sha256(csv).hexdigest()
             mission=json.dumps(dict(format="uspace-c2-mission",version=1,fields={
-                "gw_"+digest+"_basis":"demo"})).encode()
+                "gw_"+digest+"_basis":"manual", "gw_"+digest+"_limit":1.0})).encode()
             result=analyse("synthetic_wait.csv",csv,mission,True)
             report=result["report"]
             wait=report["ground_wait"]

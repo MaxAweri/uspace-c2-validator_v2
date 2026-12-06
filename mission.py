@@ -534,8 +534,9 @@ def c2_evidence_plan(ua, panel, active, initial_ground, final_ground, arc, missi
     panel.metric("Розрахований SAIL" if ua else "Calculated SAIL", f"SAIL {computed}" if computed else empty_result)
     panel.caption(chain)
     origins = {"unknown": ("Походження не уточнено", "Origin unspecified"),
-               "training": ("Навчальні припущення", "Training assumptions"),
                "operation": ("Дані операції за заявою оператора", "Operational inputs as reported by the operator")}
+    if st.session_state.get("sail_data_origin") == "training":
+        st.session_state.sail_data_origin = "unknown"
     origin_key = panel.selectbox("Походження даних GRC та ARC" if ua else "Origin of GRC and ARC inputs",
                                  list(origins), format_func=lambda k: origins[k][0 if ua else 1], key="sail_data_origin") or "unknown"
     basis_notes = [chain, origins[origin_key][0 if ua else 1]]
@@ -545,9 +546,9 @@ def c2_evidence_plan(ua, panel, active, initial_ground, final_ground, arc, missi
         basis_groups[group].append(text)
         basis_notes.append(text)
 
-    if origin_key == "training":
-        add_basis("check", "Для реальної операції замініть навчальні припущення даними її маршруту." if ua else
-                           "For an operational assessment replace training assumptions with route-specific data.")
+    if origin_key == "unknown" and computed:
+        add_basis("check", "Звірте вихідні дані GRC та ARC із джерелами для місця й дати операції." if ua else
+                           "Check the GRC and ARC inputs against sources for the location and date of the operation.")
     if initial_ground["ground_area"] == "density" and initial_ground["density_per_km2"] is not None:
         density = initial_ground["density_per_km2"]
         add_basis("ground", (f"Найбільша густота {density:g} осіб/км²" if ua else f"Maximum density {density:g} people/km²")
