@@ -6,6 +6,7 @@ import plotly.graph_objects as go
 import config
 from pdf_report import operator_summary_groups, pdf_download
 from html import escape
+from ground_wait import ground_wait, show_wait, wait_settings
 from zone_conditions import zone_card
 from trial_plan import configuration_history, trial_card
 from mission_profiles import SOURCES, GUIDES
@@ -165,6 +166,8 @@ def show_mission_report(report, packet_results=None):
         if report.get("reviewer_confirmations"):
             show_summary_table("Рецензування" if ua else "Review",
                                [(uk if ua else en, value) for uk, en, value in review_rows(report, ua)])
+    if report.get("ground_wait"):
+        show_wait(report["ground_wait"], ua)
     groups = operator_summary_groups(report, ua)
     for title, rows in groups[1:]:
         show_summary_table(title, rows)
@@ -289,6 +292,7 @@ if active == "recording":
         | Вид журналу | Що містить один рядок | Обов’язкові колонки |
         |---|---|---|
         | Стани радіолінії | Спостереження за станом зв’язку у певний момент | `time` — час, `airLinkStatus` — стан на борту, `groundLinkStatus` — стан на землі |
+        | Наземні приймання | Одне отримане повідомлення одного потоку | `timestamp_server_ms` у мс; необов’язкові `seq_id` і `ground_segment_id` |
         | Окремі повідомлення телеметрії | Одне отримане повідомлення | `seq_id` — номер повідомлення, `timestamp_board_ms` — час на борту в мс, `timestamp_server_ms` — час отримання в мс |
         | Blackbox (Betaflight / INAV) | Стан приймача на борту | `loopIteration`, `time (us)`; для оцінки приймання — `rxSignalReceived`, `rxFlightChannelsValid` |
 
@@ -303,6 +307,7 @@ if active == "recording":
         | Log type | What one row represents | Required columns |
         |---|---|---|
         | Radio states | One observation of the link | `time` — observation time, `airLinkStatus` — airborne radio state, `groundLinkStatus` — ground radio state |
+        | Ground receptions | One received message of one stream | `timestamp_server_ms` in ms; optional `seq_id` and `ground_segment_id` |
         | Individual telemetry messages | One received message | `seq_id` — message number, `timestamp_board_ms` — onboard time in ms, `timestamp_server_ms` — reception time in ms |
         | Blackbox (Betaflight / INAV) | Onboard receiver observation | loopIteration, time (us); for reception analysis include rxSignalReceived and rxFlightChannelsValid |
 
@@ -384,7 +389,7 @@ except (pd.errors.EmptyDataError, pd.errors.ParserError, UnicodeDecodeError) as 
                  if ua else "Could not read the CSV. Check for a header row, UTF-8 encoding and a comma delimiter.")
         st.caption(str(exc))
     finish_page()
-if len(df.columns) == 1:
+if len(df.columns) == 1 and "timestamp_server_ms" not in df:
     if active in ("recording", "analysis"):
         st.error("Знайдено одну колонку. Збережіть CSV із комою як роздільником." if ua else
                  "Only one column was found. Save the CSV with a comma delimiter.")
@@ -435,6 +440,39 @@ if not (set(config.REQUIRED_COLUMNS).issubset(df.columns) or {"time", *STATUS_CO
     elif active in ("analysis", "report"):
         st.info("Натисніть «Розрахувати» в блоці перевірки журналу." if ua else
                 "Select Calculate in the recording analysis block.")
+    finish_page()
+ground_only = ("timestamp_server_ms" in df and "timestamp_board_ms" not in df
+               and not {"time", *STATUS_COLUMNS}.issubset(df.columns))
+if ground_only:
+    settings = wait_settings(panels["analysis"], planned_mission.get("zone_conditions", {}), dataset_hash, ua, "seq_id" in df)
+    if active == "recording":
+        st.success("Завантажено наземні мітки приймання." if ua else "Ground reception timestamps loaded.")
+        st.write(dataset_name)
+    signature = (dataset_hash, settings)
+    if st.session_state.get("ground_assessment") != signature:
+        st.session_state.pop("ground_assessment", None)
+    if panels["analysis"].button("Розрахувати" if ua else "Calculate", key="run_analysis", type="primary"):
+        st.session_state.ground_assessment = signature
+    if st.session_state.get("ground_assessment") == signature:
+        item = ground_wait(df, settings, ua)
+        link_requirement_evidence(planned_mission, {}, ua)
+        report = dict(report_type="ground", tool_version=config.TOOL_VERSION, dataset_name=dataset_name,
+                      dataset_hash=dataset_hash, sample_count=len(df), ground_wait=item, inputs=settings,
+                      evidence_context={"mission":planned_mission,"recording":{
+                          "data_origin": "synthetic" if "data_origin" in df and df["data_origin"].eq("synthetic").any() else None}})
+        if active == "report":
+            show_mission_report(report)
+        else:
+            with panels["report"]:
+                pdf_download(report, ua)
+            if active == "analysis":
+                show_wait(item, ua)
+        with panels["report"]:
+            st.download_button("Технічні дані (JSON)" if ua else "Assessment data (JSON)",
+                               data=json.dumps(report, ensure_ascii=False),
+                               file_name="c2_evidence_report_ground.json", mime="application/json", key="ground_json")
+    elif active in ("analysis", "report"):
+        st.info("Натисніть «Розрахувати» для поточних умов." if ua else "Select Calculate for the current settings.")
     finish_page()
 is_radio = {"time", *STATUS_COLUMNS}.issubset(df.columns) and not set(config.REQUIRED_COLUMNS).issubset(df.columns)
 # -----------------------------------------------------------------------------
@@ -930,7 +968,10 @@ if phase_windows is not None and active == "analysis":
         st.write(guide)
         st.caption("Порівнюємо P95 за місцевим і контрольним P05. Основні перевірки охоплюють весь CSV."
                    if ua else "Compare P95 against local and reference P05. Primary checks cover the full CSV.")
+wait_config = None if is_radio else wait_settings(panels["analysis"], planned_mission.get("zone_conditions", {}),
+                                                   dataset_hash, ua, True, phase_windows)
 run_inputs = {
+    "ground_wait": wait_config,
     "dataset_hash": dataset_hash,
     "tool_version": config.TOOL_VERSION,
     "phase_windows": phase_windows,
@@ -1262,6 +1303,8 @@ if phase_windows is not None:
     phase = ({"error": "quality"} if blocking else compare_phases(df, phase_windows, l_threshold_ms, sequence_known))
     st.table([{"Показник" if ua else "Measure": k, "Значення" if ua else "Value": v} for k, v in phase_rows(phase, ua)])
 
+wait_result = ground_wait(df, wait_config, ua)
+show_wait(wait_result, ua)
 st.write(reception_summary)
 st.caption("За часом приймання у журналі. Показник описує інтервал між двома записаними надходженнями." if ua else
            "Measured on the receiver clock between two recorded arrivals.")
@@ -1574,6 +1617,7 @@ with tab_matrix:
         "sensitivity": [float(row["R_C2 (%)"]) for row in sens_data] if sequence_known and not blocking else [],
         "excess_delay_events": diagnostic,
         "phase_comparison": phase,
+        "ground_wait": wait_result,
         "delay_summary": delay_summary,
         "delay_note": delay_note,
         "missing_sequence_run_summary": run_summary,

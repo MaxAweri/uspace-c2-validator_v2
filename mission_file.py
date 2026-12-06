@@ -20,6 +20,8 @@ REVIEW = ("reviewer", "review_notes", "review_norms", "review_window", "review_s
 OPTIONS = {
     "cmd_(doc|manual)_sign": ("≤", "<"),
     "recording_[0-9a-f]{64}_changed": ("unknown", "yes", "no"),
+    "gw_[0-9a-f]{64}_basis": ("unknown","demo","manual","zone_capability","zone_operating","zone_other"),
+    "gw_[0-9a-f]{64}_scope": ("file","segment","phase"),
     "packet_limit_mode": ("manual", *config.SCENARIO_PRESETS),
     "radio_interval_mode": ("off", "overview", "detail", "custom"),
     "timing_topic": ("packet","gap","command","alert"),
@@ -59,15 +61,17 @@ OPTIONS = {
     "test_profile": (*config.SCENARIO_PRESETS, *config.NETWORK_PRESETS),
     "gnss_mode": ("GNSS RTK (0.8 - 2.0 м)", "GNSS 3D Fix (3.0 - 6.0 м)"),
 }
-TEXT = (r"recording_gap_reference|packet_limit_reference|radio_interval_reference|cmd_reference|cmd_rationale|assurance_(operator|designer|moc|dvr|tc)_[0-9a-f]{64}|"
+TEXT = (r"gw_[0-9a-f]{64}_ref|recording_gap_reference|packet_limit_reference|radio_interval_reference|cmd_reference|cmd_rationale|assurance_(operator|designer|moc|dvr|tc)_[0-9a-f]{64}|"
         r"zone_location|zone_(terms|ref)_(" + "|".join(KINDS) + r")|"
         r"trial_(phase|custom_topic|path_custom|log_[0-9a-f]{64}_(scope|path_custom))|"
         r"mission_(objective|c2_question|conditions|(task|role|phase_(inspection|survey|delivery|other))_custom|(registered|country|aircraft)_custom|note_.*|kit_.*_(radio|controller|description|custom_antennas))"
         r"|igrc_.*source|grc_reference_.*|iarc_source|residual_ref_.*|tactical_ref_.*"
         r"|indication_(text|reference)_.*|sail_airspace_reference|alert_limit_source|sora_reference|manual_reference|pilot_indication|monitoring_procedure|recording_[0-9a-f]{64}_(conditions|note|pilot_observation|stream|rate_source|change_detail|retest)"
         r"|reviewer|review_notes|c2_requirement_text|sail_override_reason|lost_link_(manual|setting|crew)|c2_requirement_(basis|evidence|scope|review)_(monitor|environment|availability|lost_link|manual|receiver|updates)")
-BOOL = r"cmd_scope_[0-9a-f]{64}|zone_match_(capability|operating|other)_[0-9a-f]{64}|zone_gap_enabled_(capability|operating|other)|trial_enabled|mission_use_(control|updates|alert)|igrc_.*_scope|review_(norms|window|seed)"
+BOOL = r"gw_[0-9a-f]{64}_fresh|cmd_scope_[0-9a-f]{64}|zone_match_(capability|operating|other)_[0-9a-f]{64}|zone_gap_enabled_(capability|operating|other)|trial_enabled|mission_use_(control|updates|alert)|igrc_.*_scope|review_(norms|window|seed)"
 NUMBERS = {
+    "gw_[0-9a-f]{64}_limit": (float, 0.000001, None),
+    "gw_[0-9a-f]{64}_(start|end|offset)": (float, -float("inf"), None),
     "recording_gap_s": (float, 0.001, None),
     "radio_interval_limit": (float, 0.001, None),
     "cmd_error_ms_[0-9a-f]{64}": (float, 0, None),

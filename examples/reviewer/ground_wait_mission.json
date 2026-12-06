@@ -1,0 +1,10 @@
+{
+  "format": "uspace-c2-mission",
+  "version": 1,
+  "fields": {
+    "gw_c307abc121405cba7664ef098c981cd257c76dbcc6e307b0f0a00c42417052e5_basis": "demo",
+    "recording_c307abc121405cba7664ef098c981cd257c76dbcc6e307b0f0a00c42417052e5_sequence": "single",
+    "mission_objective": "Контрольний запис очікування оновлень на землі",
+    "mission_c2_question": "Скільки часу в цьому записі очікування перевищувало 1 с?"
+  }
+}

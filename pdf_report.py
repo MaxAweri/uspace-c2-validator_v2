@@ -25,6 +25,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 
+from ground_wait import wait_rows, chart_note
 from zone_conditions import compare_gap
 
 
@@ -79,6 +80,21 @@ def operator_summary_groups(report, ua):
             answer = None
             gap_text = tr("Для оцінки приймання на борту потрібні бортові спостереження RX.", "Onboard RX observations are needed to assess command reception.")
             action = tr("Збережіть запис контролера з індикаторами приймача та мітками часу потрібного проходу.", "Obtain the controller recording with receiver indicators and timestamps for the relevant pass.")
+        elif topic == "updates" and report.get("ground_wait"):
+            info = report["ground_wait"]
+            if info.get("peak_s") is not None:
+                answer = tr(f"Найдовше очікування на оціненій ділянці — {info['peak_s']:g} с.",
+                            f"Maximum wait in the assessed window: {info['peak_s']:g} s.")
+                if info["limit_s"] is None:
+                    gap_text = tr("Межу очікування ще не вказано.","Waiting-time limit missing.")
+                    action = tr("Укажіть межу з методики цієї ділянки.","Supply the limit from this segment’s test procedure.")
+                else:
+                    gap_text = None
+                    action = tr("Звірте межу й охоплення з методикою цієї ділянки.","Check coverage and threshold against the segment test procedure.")
+            else:
+                answer = None
+                gap_text = info.get("error") or tr("Оцінене вікно не охоплено записом.","No observed coverage in this window.")
+                action = tr("Перевірте часові мітки та межі запису.","Check the timestamps and recording boundaries.")
         elif topic == "updates" and report.get("max_reception_gap_s") is None:
             answer = None
             gap_text = tr("Інтервал між наземними прийманнями для цього потоку невідомий.", "The ground arrival interval is unknown for this stream.")
@@ -97,6 +113,9 @@ def operator_summary_groups(report, ua):
         add("Що відомо", "What is known", answer)
         add("Чого бракує", "Missing information", gap_text)
         add("Перша дія", "First action", action)
+    elif report.get("report_type") == "ground":
+        for name,value in wait_rows(report["ground_wait"], ua)[:3]:
+            rows.append((name,value))
     elif report.get("receiver_rows"):
         observations = dict(report["receiver_rows"])
         add("Що відомо про приймач", "What is known about the receiver", observations.get(tr("Спостереження RX", "RX observation")))
@@ -131,11 +150,18 @@ def operator_summary_groups(report, ua):
     if report.get("longest_missing_sequence_run") is not None:
         add("Найдовша серія пропущених номерів", "Longest run of missing sequence numbers",
             str(report["longest_missing_sequence_run"]))
+    waiting = report.get("ground_wait", {})
+    if waiting.get("count") is not None:
+        add("Очікування понад межу","Time waiting over limit",
+            (f"{waiting['excess_s']:g} с · {waiting['count']} епіз. · межа {waiting['limit_s']:g} с" if ua else
+             f"{waiting['excess_s']:g} s · {waiting['count']} episodes · limit {waiting['limit_s']:g} s"))
     rows = group("Що показав журнал", "What the recording shows")
     if report.get("report_type") == "blackbox":
         rows.extend(report["receiver_rows"])
     elif report.get("report_type") == "mission_documents":
         add("Журнал зв’язку", "Link recording", tr("Журнал не завантажено. Підсумок складено за даними картки та наведеними посиланнями.", "No recording uploaded. This summary uses mission inputs and cited references."))
+    elif report.get("report_type") == "ground":
+        add("Журнал приймання","Ground recording",report["dataset_name"])
     elif "states" in report:
         add("Журнал зв’язку", "Link recording", report["dataset_name"] + " · " + radio_scope(report, ua))
     else:
@@ -501,7 +527,7 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
             story.append(para(note))
         if rows:
             fields(rows)
-    if not documents_only and report.get("report_type") != "blackbox":
+    if not documents_only and report.get("report_type") not in ("blackbox","ground"):
         inputs = report.get("inputs", {})
         story.append(PageBreak())
         if radio:
@@ -647,6 +673,14 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
         section(tr("Рецензування","Review"))
         rows = review_rows(report, ua)
         fields(rows)
+    if waiting := report.get("ground_wait"):
+        from base64 import b64decode
+        from reportlab.platypus import Image as ReportImage
+        section(tr("Очікування оновлень на землі","Waiting for ground updates"))
+        grid(wait_rows(waiting, ua), [230,278])
+        if "plot" in waiting:
+            figure = ReportImage(BytesIO(b64decode(waiting["plot"])), width=495, height=157)
+            story.append(KeepTogether([figure,para(chart_note(ua),9)]))
     summary = operator_summary_groups(report, ua)
     decision_title, decision_rows = summary[0]
     section(tr("Матеріали та відкриті питання", "Evidence and open questions"))

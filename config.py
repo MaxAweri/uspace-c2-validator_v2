@@ -2,7 +2,7 @@
 # CORE CONSTANTS
 # -----------------------------------------------------------------------------
 REQUIRED_COLUMNS = ['timestamp_board_ms', 'timestamp_server_ms', 'seq_id']
-TOOL_VERSION = "2.3.0+mission.sora25.packet"
+TOOL_VERSION = "2.4.0+mission.sora25.packet"
 L_MAX = 5000.0
 OUTAGE_THRESHOLD_MS = 2000
 SENSITIVITY_DELTA = 0.10

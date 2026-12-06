@@ -18,3 +18,13 @@
 [Зразок підсумкового PDF для другого проходу](../examples/reviewer/02_delivery_slow.pdf).
 
 Для зауваження достатньо назви прикладу, вибраної мови, назви блоку та очікуваного й фактичного результату.
+
+<a id="ground-wait"></a>
+
+## Очікування оновлень на землі / Waiting for ground updates
+
+[Картка місії / Mission JSON](../examples/reviewer/ground_wait_mission.json) · [Журнал / CSV](../examples/reviewer/ground_wait_buffered.csv) · [Зразок звіту / PDF](../examples/reviewer/ground_wait_report.pdf)
+
+Відновіть картку з JSON, завантажте CSV та натисніть **Розрахувати**. На ділянці від 0 до 120 с зареєстровано 301 із 301 очікуваного повідомлення, P95 додаткової затримки становить 1 мс. У блоці **Очікування оновлень на землі** знайдіть паузу 4 с. За інженерної межі 1 с очікування перевищувало її від 40,6 до 43,6 с, тобто протягом 2,5 % оціненого часу. Приклад відтворює змодельовану буферизацію. Джерело часу — наземний реєстратор.
+
+Restore the mission JSON, upload the CSV and select **Calculate**. Under **Waiting for ground updates**, expect one 4 s gap. At the example test limit of 1 s, the excess is 3 s (2.5% of the 120 s assessed), even though all 301 expected messages were recorded. [Method](method.md).

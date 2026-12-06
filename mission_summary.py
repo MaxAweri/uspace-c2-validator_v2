@@ -169,6 +169,9 @@ def report_sections(report, ua):
     yield "indication", tr("Індикація на пульті та процедура екіпажу","Controller indication and crew procedure"), rows, notes
 
     rows, notes = [], []
+    if report.get("report_type") == "ground":
+        yield "recording", tr("Наземні приймання","Ground receptions"), [("Файл","File",report["dataset_name"]),("SHA-256","SHA-256",report["dataset_hash"]),("Рядків","Rows",report["sample_count"])], []
+        return
     if report.get("report_type") == "blackbox":
         rows = [("Файл", "File", report["dataset_name"]), ("SHA-256", "SHA-256", report["dataset_hash"])]
         if report.get("reconstructed"):

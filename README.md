@@ -8,6 +8,8 @@ The bilingual app helps a civil UAS operator prepare C2 evidence for a U-space o
 
 [Відкрити застосунок у браузері](https://uspace-c2-validatorv2-fdmyxr2yyguponhierwnru.streamlit.app/) · [Інструкція для викладача](docs/reviewer.md)
 
+**Очікування оновлень на землі / Waiting for ground updates.** [Контрольний приклад із CSV, карткою місії та PDF / Reproducible example](docs/reviewer.md#ground-wait).
+
 ## Альтернативний запуск через GitHub Codespaces
 
 [Відкрити в GitHub Codespaces](https://codespaces.new/MaxAweri/uspace-c2-validator_v2?quickstart=1). Після входу у GitHub створіть середовище. Під час першого запуску встановлюються залежності. У вкладці **Ports** відкрийте порт **8501** у браузері. Середовище використовує квоту облікового запису користувача. Після перевірки його можна зупинити.

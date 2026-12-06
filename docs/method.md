@@ -40,3 +40,11 @@ JSON картки має формат `uspace-c2-mission`, версію `1` і �
 ## Регуляторний контекст
 
 Для оцінки застосовності звіряйте версію документа, країну, умови зони і конкретну операцію. Дослідницькі індекси й демонстраційні числові межі є частиною методики тесту. [Регламент (ЄС) 2021/664](https://eur-lex.europa.eu/eli/reg_impl/2021/664/2026-02-22/eng) · [EASA, AMC1 Article 11, SORA](https://www.easa.europa.eu/en/document-library/easy-access-rules/online-publications/easy-access-rules-unmanned-aircraft-systems?erules-id=ERULES-1963177438-24086) · [EASA, фінальні MoC для SAIL III](https://www.easa.europa.eu/en/document-library/product-certification-consultations/means-compliance-moc-design-uas-operated-sail)
+
+## Очікування оновлень на землі / Waiting for ground updates
+
+Для одного потоку достатньо колонки `timestamp_server_ms` (мс за годинником приймача). Для Mission Planner підготуйте її з наземного часу отримання у TLOG. Джерело і тип повідомлення мають бути однаковими в усіх рядках. Кожний новий безперервний фрагмент реєстрації позначте окремим `ground_segment_id`. Коли оператор підтвердив єдиний розгорнутий `seq_id`, можна врахувати лише номери, більші за всі вже отримані.
+
+Нехай u — час попереднього оновлення, v — час наступного, L — межа очікування. До перевищення входить перетин [u + L, v) з ділянкою оцінки та відомим інтервалом реєстрації. Сума тривалостей, поділена на охоплений записом час, дає частку часу понад межу. Між сегментами та за краями запису охоплення невідоме. Результат характеризує спостереження в точці приймання. Джерело числової межі й охоплення мають відповідати місії.
+
+For a single message stream, supply ground arrival timestamps in milliseconds. Within a recorder segment, logging is assumed continuous. Supply separate segment IDs for known interruptions. The diagnostic clips the time beyond the limit to the receiver-clock window. Percentages use assessed time only. The optional new-message mode requires one unwrapped counter without resets. A 4 s observed gap at a 1 s limit contributes 3 s of excess. [Mission Planner · Telemetry Logs](https://ardupilot.org/planner/docs/mission-planner-telemetry-logs.html)

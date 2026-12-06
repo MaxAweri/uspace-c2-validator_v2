@@ -4,6 +4,15 @@ from config import SORA_TABLE_14, sora_step_url
 from mission import ANNEX_E, INDICATIONS
 
 GUIDES = [
+    ("gw_panel|gw_[0-9a-f]+_(basis|limit|ref)", "ground_rx",
+     "Візьміть межу очікування з методики ділянки або виберіть підтверджену умову зони. Наприклад, за межі 1 с пауза між прийманнями 4 с дає 3 с перевищення. У полі підстави вкажіть пункт методики.",
+     "Use the segment test procedure or a confirmed zone condition. At a 1 s limit, a 4 s reception gap contributes 3 s over limit. Cite the procedure section as the basis."),
+    ("gw_[0-9a-f]+_fresh", "seq",
+     "Увімкніть для одного потоку з розгорнутою нумерацією. Після номера 12 запізнілий номер 11 і повтор номера 12 не поновлюють відлік. Перевірте скидання й переходи лічильника через максимум.",
+     "Enable for one stream with unwrapped sequence numbers. After 12, a late 11 or repeated 12 does not reset the timer. Check resets and counter wraps."),
+    ("gw_[0-9a-f]+_(scope|start|end|offset)", "trial",
+     "Звірте мітки ділянки із записом наземної станції. Для вікна [12, 32) ураховується частина перевищення після 12 с. Для бортового вікна перенесіть початок його шкали на шкалу приймача за незалежною синхронізацією.",
+     "Match segment boundaries to the ground recording. In [12, 32) only excess after 12 s counts. To reuse an onboard window, locate its time origin on the receiver clock using independent synchronisation."),
     ("packet_limit_mode", "packet_method",
      "Оберіть джерело межі для P95 додаткової затримки. Для відтворення навчального тесту оберіть указаний у ньому профіль. Для своєї методики виберіть власну межу та зазначте її підставу.",
      "Choose the basis for the P95 excess delay limit. To reproduce a training test, select the profile specified for it. For your own procedure, select a custom limit and cite its basis."),
@@ -311,6 +320,7 @@ def show_field_guide(ua, mission):
         "cross": [("EU 2019/947 · Art. 13", eurlex + "#art_13")],
         "density": sources["2"] + [("EASA · Population density", "https://www.easa.europa.eu/en/domains/drones-air-mobility/operating-drone/statistical-population-density-easa-member-states")],
         "c2": [oso],
+        "ground_rx": [("Mission Planner · Telemetry Logs", "https://ardupilot.org/planner/docs/mission-planner-telemetry-logs.html")],
         "engineering": [oso],
         "packet_method": [("Методика пакетного тесту" if ua else "Packet test method", "https://github.com/MaxAweri/uspace-c2-validator_v2/blob/main/docs/method.md#packet-settings"), oso],
         "trial": [oso, ("Mission Planner · Telemetry Logs", "https://ardupilot.org/planner/docs/mission-planner-telemetry-logs.html")],
@@ -329,6 +339,7 @@ def show_field_guide(ua, mission):
     types = {
         "ui": ("Організаційне поле застосунку.", "Application workflow field."),
         "packet_method": ("Числову умову задає методика тесту. OSO №06 пояснює регуляторний контекст.", "The test procedure supplies the numerical criterion. OSO #06 provides the regulatory context."),
+        "ground_rx": ("Першоджерело описує наземний запис. Межу задає методика випробування.","The source describes ground logging. The test procedure supplies the limit."),
         "engineering": ("Інженерний параметр тесту. OSO №06 пояснює контекст доказу; числову межу обґрунтовує оператор.", "Engineering test parameter. OSO #06 provides evidence context; the operator substantiates the numerical limit."),
         "csv": ("Blackbox використовує заголовки декодера. Для парних міток повідомлень застосовується пакетний формат валідатора. RFC описує синтаксис CSV.", "Blackbox uses decoder field names. Paired message timestamps use the validator’s packet schema. The RFC describes CSV syntax."),
         "stream": ("Технічний опис потоку. Назву задає автор запису; OSO №06 дає контекст оцінки C2.", "Technical stream identification. The recording author supplies the name; OSO #06 gives the C2 assessment context."),
