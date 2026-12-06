@@ -87,6 +87,14 @@ selected_lang_name = st.sidebar.selectbox(
     index=["Українська", "English"].index(st.session_state.lang),
     key="lang_select"
 )
+if selected_lang_name != st.session_state.lang:
+    # Resend canonical choices so Streamlit refreshes the displayed labels as well as the menu.
+    for key in st.session_state:
+        if key == "lang_select":
+            continue
+        rule = input_rule(key)
+        if rule is list or (isinstance(rule, tuple) and isinstance(rule[0], str)) or key.startswith("pick_"):
+            st.session_state[key] = st.session_state[key]
 st.session_state.lang = selected_lang_name
 
 t = config.TRANSLATIONS.get(st.session_state.lang, config.TRANSLATIONS["Українська"])

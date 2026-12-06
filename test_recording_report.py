@@ -275,6 +275,28 @@ class TestRecordingReport(TestCase):
                     self.assertEqual(report["longest_gap"]["start_board_ms"], 283600)
                     self.assertEqual(report["longest_gap"]["end_board_ms"], 292000)
 
+    def test_language_switch_sends_translated_selections_to_browser(self):
+        fields = {"sail_data_origin": "operation", "sail_input_mode": "manual",
+                  "operation_sail": "III", "zone_kinds": ["service"], "mission_conditions": "Pier 17"}
+        card = json.dumps(dict(format="uspace-c2-mission", version=1, fields=fields)).encode()
+        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=40).run()
+        app.file_uploader[0].upload("mission.json", card).run()
+        for language, origin, mode, zone in (
+            ("English", "Operational inputs as reported by the operator", "Enter my own value", "U-space service performance"),
+            ("Українська", "Дані операції за заявою оператора", "Власне значення", "Характеристики сервісу U-space"),
+        ):
+            app.selectbox(key="lang_select").select(language).run()
+            self.assertFalse(app.exception)
+            for key, label in (("sail_data_origin", origin), ("sail_input_mode", mode)):
+                proto = app.selectbox(key=key).proto
+                self.assertTrue(proto.set_value)
+                self.assertEqual(proto.raw_value, label)
+            multi = app.multiselect(key="zone_kinds").proto
+            self.assertTrue(multi.set_value)
+            self.assertEqual(list(multi.raw_values), [zone])
+            for key, value in fields.items():
+                self.assertEqual(app.session_state[key], value)
+
     def test_language_switch_keeps_evidence_and_refreshes_report(self):
         from mission_file import input_rule
         case = ROOT / "tests/fixtures/Mission_cases/04_san_salvo_delivery/04_san_salvo_delivery"
