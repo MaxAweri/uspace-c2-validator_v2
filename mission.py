@@ -420,12 +420,6 @@ def sail_steps(initial, final, mission, ua):
     return steps
 
 
-def open_sail_step(group, tab):
-    st.session_state["group_" + group] = True
-    focus_risk_group(group)
-    st.session_state["step_" + group] = tab
-
-
 # Each entry carries its source and the conditions under which it is useful.
 LOST_LINK_FIELDS = {
     "manual": ("Поведінка за інструкцією · редакція й пункт", "Manual behaviour · revision and section"),
@@ -583,9 +577,6 @@ def c2_evidence_plan(ua, panel, active, initial_ground, final_ground, arc, missi
     if arc:
         add_basis("air", residual["summary"] + (" · " + residual["reference"] if residual["reference"] else ""))
     steps = sail_steps(initial_ground, final_ground, mission, ua)
-    for step in steps:
-        panel.button(("Відкрити " if ua else "Open ") + step["tab"], key="sail_go_" + step["tab"],
-                     on_click=open_sail_step, args=(step["group"], step["tab"]))
     modes = {"auto": "Використати розрахунок" if ua else "Use calculated result",
              "manual": "Власне значення" if ua else "Enter my own value"}
     if "sail_input_mode" not in st.session_state:
