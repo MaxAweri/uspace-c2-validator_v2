@@ -4,5 +4,5 @@ numpy>=1.24.0
 plotly>=5.15.0
 scipy>=1.10.0
 reportlab>=4.0,<5
-Pillow>=10
+Pillow>=10  # Render the same ground-wait figure for the web view and PDF.
 pypdf>=5,<7

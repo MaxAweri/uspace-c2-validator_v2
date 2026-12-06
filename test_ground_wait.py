@@ -53,7 +53,9 @@ class GroundWaitingTests(TestCase):
         self.assertEqual((wait["percent"], wait["excess_s"], wait["peak_s"]),(100,2.,3.6))
         self.assertNotIn("metrics", result["report"])
         pdf=PdfReader(BytesIO(result["pdf"]))
-        self.assertTrue(any("Waiting for ground updates" in p.extract_text() and p.images for p in pdf.pages))
+        pages = [(" ".join(page.extract_text().split()), bool(page.images)) for page in pdf.pages]
+        self.assertTrue(any("Waiting for ground updates" in text for text, _ in pages))
+        self.assertTrue(any("Blue shows elapsed time" in text and has_image for text, has_image in pages))
 
     def test_packet_export(self):
         frame=pd.DataFrame(dict(seq_id=np.arange(301),timestamp_board_ms=np.arange(301)*400))
@@ -74,4 +76,6 @@ class GroundWaitingTests(TestCase):
                              (120,1,3,2.5) if buffered else (120,0,0,0))
             self.assertEqual(report["metrics"]["l_p95_ms"],1)
             pdf=PdfReader(BytesIO(result["pdf"]))
-            self.assertTrue(any("Очікування оновлень на землі" in p.extract_text() and p.images for p in pdf.pages))
+            pages = [(" ".join(page.extract_text().split()), bool(page.images)) for page in pdf.pages]
+            self.assertTrue(any("Очікування оновлень на землі" in text for text, _ in pages))
+            self.assertTrue(any("Синя лінія" in text and has_image for text, has_image in pages))
