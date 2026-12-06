@@ -61,6 +61,17 @@ class TestRecordingReport(TestCase):
                 values = {en: value for _, en, value in rows}
                 self.assertIn(verdict, values["Document limit"])
                 self.assertEqual(values["Issued / execution recorded"], observed)
+                from pdf_report import operator_summary_groups
+                decision = dict(operator_summary_groups(output["report"], True)[0][1])
+                self.assertEqual(decision["Пріоритетна властивість"], "Час від команди пілота до виконання на борту")
+                self.assertIn(verdict, decision["Межа документа"])
+                if case == "02_delivery_slow":
+                    self.assertIn("M3 · 880 мс", decision["Найдовший виміряний час"])
+                    self.assertIn("M3 на 280 мс", decision["Межа документа"])
+                    self.assertIn("PASS", decision["Порівняльна межа оператора"])
+                    self.assertIn("M3", decision["Перша дія"])
+                if case == "03_delivery_partial":
+                    self.assertIn("M3", decision["Перша дія"])
 
     def test_receiver_pause_with_regular_transmission(self):
         board = np.arange(301) * 400

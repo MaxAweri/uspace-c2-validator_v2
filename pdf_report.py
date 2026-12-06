@@ -43,7 +43,11 @@ def operator_summary_groups(report, ua):
     add("Питання оператора", "Operator question", mission.get("c2_question"))
     timing = report["evidence_context"].get("pilot_timing")
     requirements = sora.get("mission_requirements", [])
-    if requirements:
+    if mission.get("command_rows"):
+        add("Пріоритетна властивість", "Priority property",
+            tr("Час від команди пілота до виконання на борту", "Pilot command to onboard execution time"))
+        rows.extend((tr(uk, en), value) for uk, en, value in mission["command_rows"])
+    elif requirements:
         primary = requirements[0]
         topic = primary["id"]
         record = report["evidence_context"]["recording"]
@@ -149,9 +153,6 @@ def operator_summary_groups(report, ua):
         add("Підстава зі слів оператора", "Operator-stated basis", sora.get("override_reason") or tr("Звірте оцінку операції та вкажіть документ і пункт.", "Check the operational assessment and cite its document and section."))
     for step in sora.get("calculation_steps", []):
         add("Для розрахунку SAIL", "For calculated SAIL", step["text"])
-    if mission.get("command_rows"):
-        command = group("Від команди пілота до виконання", "Pilot command to aircraft execution")
-        command.extend((tr(uk,en), value) for uk,en,value in mission["command_rows"])
     return [(title, entries) for title, entries in groups if entries]
 
 

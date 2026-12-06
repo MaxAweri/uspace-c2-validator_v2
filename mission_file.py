@@ -55,7 +55,7 @@ OPTIONS = {
     "test_profile": (*config.SCENARIO_PRESETS, *config.NETWORK_PRESETS),
     "gnss_mode": ("GNSS RTK (0.8 - 2.0 м)", "GNSS 3D Fix (3.0 - 6.0 м)"),
 }
-TEXT = (r"cmd_reference|assurance_(operator|designer|moc|dvr|tc)_[0-9a-f]{64}|"
+TEXT = (r"cmd_reference|cmd_rationale|assurance_(operator|designer|moc|dvr|tc)_[0-9a-f]{64}|"
         r"zone_location|zone_(terms|ref)_(" + "|".join(KINDS) + r")|"
         r"trial_(phase|custom_topic|path_custom|log_[0-9a-f]{64}_(scope|path_custom))|"
         r"mission_(objective|c2_question|conditions|(task|role|phase_(inspection|survey|delivery|other))_custom|(registered|country|aircraft)_custom|note_.*|kit_.*_(radio|controller|description|custom_antennas))"

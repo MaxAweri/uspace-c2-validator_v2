@@ -6,7 +6,7 @@ MOC = "https://www.easa.europa.eu/en/downloads/140814/en"
 COLUMNS = ["command_id", "command_sent_ms", "command_executed_ms"]
 
 
-def command_rows(frame, ua, confirmed, reference, documented, manual):
+def command_rows(frame, ua, confirmed, reference, documented, manual, rationale=''):
     def tr(uk, en):
         return uk if ua else en
 
@@ -16,6 +16,8 @@ def command_rows(frame, ua, confirmed, reference, documented, manual):
 
     if reference:
         add("Джерело та умови", "Reference and scope", reference)
+    if manual is not None and rationale.strip():
+        add("Підстава межі оператора", "Operator limit rationale", rationale.strip())
     if not set(COLUMNS).issubset(frame.columns):
         add("Наступна дія", "Next action", tr("Зіставте команди пульта з бортовими подіями виконання. Потрібні колонки CSV", "Match controller commands with onboard execution events. CSV columns") + " · " + ", ".join(COLUMNS))
         return rows
@@ -34,16 +36,44 @@ def command_rows(frame, ua, confirmed, reference, documented, manual):
     if not confirmed:
         add("Наступна дія", "Next action", tr("Підтвердьте спільну шкалу часу, повноту переліку команд та подію виконання.", "Confirm the common time base, issued command list and execution event."))
         return rows
+    unit = tr("мс", "ms")
+    worst_id = None
     if end.count():
-        add("Найдовший виміряний час, мс", "Longest measured time, ms", f"{delay.max():g}")
-    for limit, label in [(documented, ("Межа документа", "Document limit")), (manual, ("Межа оператора", "Operator limit"))]:
+        worst_id = ids.loc[delay.idxmax()]
+        add("Найдовший виміряний час", "Longest measured time", f"{worst_id} · {delay.max():g} {unit}")
+    actions = []
+    if end.isna().any():
+        missing = ids[end.isna()]
+        sample = ", ".join(missing.iloc[:3])
+        actions.append(tr(f"Знайдіть бортову мітку виконання для {sample}.",
+                          f"Locate onboard execution evidence for {sample}."))
+    for limit, label in [(documented, ("Межа документа", "Document limit")), (manual, ("Порівняльна межа оператора", "Operator comparison limit"))]:
         if limit is None:
             continue
         late = int(delay.gt(limit).sum())
         status = "FAIL" if late else ("PASS" if end.notna().all() else tr("Бракує даних", "Incomplete"))
         if label[1] == "Document limit" and not reference.strip():
             status = tr("Вкажіть документ і пункт", "Supply the document and section")
-        add(*label, f"≤ {limit:g} ms · {status} · " + tr("Перевищень", "exceedances") + f" {late} · " + tr("Без запису виконання", "execution missing") + f" {end.isna().sum()}")
+            actions.append(status + ".")
+        result = f"≤ {limit:g} {unit} · {status}"
+        if late:
+            excess = delay.max() - limit
+            result += tr(f" · перевищень {late} із {len(events)} виданих · {worst_id} на {excess:g} мс",
+                         f" · {late} exceedances in {len(events)} issued · {worst_id} by {excess:g} ms")
+            action = tr(f"Звірте {worst_id} у наземному й бортовому записах та повторіть перевірку на відповідній ділянці.",
+                        f"Compare {worst_id} in the ground and onboard records and repeat the check on the relevant segment.")
+            if action not in actions:
+                actions.append(action)
+        else:
+            result += tr(f" · у межах {end.count()} із {len(events)} виданих",
+                         f" · {end.count()} within limit out of {len(events)} issued")
+        add(*label, result)
+    if not actions:
+        if documented is None and manual is None:
+            actions.append(tr("Визначте межу та її джерело для цієї ділянки.", "Define the limit and its source for this segment."))
+        else:
+            actions.append(tr("Звірте охоплення випробування з умовами запланованої ділянки.", "Check the trial coverage against the planned segment conditions."))
+    add("Перша дія", "First action", " ".join(actions))
     return rows
 
 
@@ -66,8 +96,11 @@ def timing_card(panel, frame, digest, ua):
         reference = st.text_input(tr("Документ, пункт, подія виконання та умови", "Document, section, execution event and scope"),key="cmd_reference")
         documented = st.number_input(tr("Максимум за документом, мс (за наявності)", "Documented maximum, ms (if applicable)"), min_value=0.001,value=None,key="cmd_doc_ms")
         manual = st.number_input(tr("Максимум оператора для порівняння, мс", "Operator comparison maximum, ms"),min_value=0.001,value=None,key="cmd_manual_ms")
+        rationale = st.text_input(tr("Чим обґрунтовано межу оператора для цієї ділянки? (необов’язково)",
+                                     "What justifies the operator limit for this segment? (optional)"),
+                                  key="cmd_rationale") if manual is not None else ""
         confirmed = st.checkbox(tr("Цей CSV містить усі видані команди ділянки, час синхронізовано, виконання визначено за зміною стану борту", "This CSV covers all issued commands for the segment, clocks are aligned and execution is identified by aircraft state change"),key="cmd_scope_"+digest)
-        rows = command_rows(frame,ua,confirmed,reference,documented,manual)
+        rows = command_rows(frame,ua,confirmed,reference,documented,manual,rationale)
         for uk,en,value in rows:
             st.write(f"{tr(uk,en)} · {value}")
         return rows
