@@ -1547,23 +1547,35 @@ with tab_matrix:
     # ---------------------------------------------------------------------
     # БЛОК 3: AGGREGATION MODEL COMPARISON
     # ---------------------------------------------------------------------
-    st.subheader(('3. Порівняння моделей агрегації' if ua else '3. Comparison of aggregation models'))
-    st.caption(('Три способи об’єднати ті самі показники журналу.' if ua else 'Three ways of combining the same recording indicators.'))
-    
+    st.subheader("3. Дослідницьке порівняння чотирьох пакетних показників" if ua else
+                 "3. Research comparison of four packet indicators")
+    st.caption(
+        "Три моделі оцінюють той самий потік у балах зі 100. Вони враховують частку отриманих повідомлень, "
+        "час поза тривалими бортовими інтервалами, оцінку додаткової затримки та повноту нумерації. "
+        "Очікування між оновленнями на землі показано окремо в розділі 2 «Критерії оцінювання»." if ua else
+        "The three models score the same stream in points out of 100. They use the share of expected messages "
+        "received, time outside long onboard gaps, the excess delay score and sequence completeness. "
+        "See section 2, Screening criteria, for waiting time between ground updates."
+    )
+
+    def score_out_of_100(score):
+        value = f"{score:.1f}".rstrip("0").rstrip(".")
+        return (value.replace(".", ",") if ua else value) + " / 100"
+
     a_col1, a_col2, a_col3 = st.columns(3)
     a_col1.metric(
         ('Лінійна зважена сума (R_linear)' if ua else 'Weighted sum (R_linear)'),
-        f"{res.get('r_linear', 0.0):.1f}%",
+        score_out_of_100(res["r_linear"]),
         help=config.AGGREGATION_MODELS["linear"]["description"] if ua else "Sum of component scores multiplied by their weights."
     )
     a_col2.metric(
         ('Геометричне середнє (R_geom)' if ua else 'Geometric mean (R_geom)'),
-        f"{res.get('r_geom', 0.0):.1f}%",
+        score_out_of_100(res["r_geom"]),
         help=config.AGGREGATION_MODELS["geometric"]["description"] if ua else "Weighted geometric mean of the component scores."
     )
     a_col3.metric(
         ('Мінімум (R_min)' if ua else 'Minimum (R_min)'),
-        f"{res.get('r_min', 0.0):.1f}%",
+        score_out_of_100(res["r_min"]),
         help=config.AGGREGATION_MODELS["minimum"]["description"] if ua else "Lowest of the component scores."
     )
     
