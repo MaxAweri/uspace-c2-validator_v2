@@ -133,6 +133,35 @@ def wait_plot(intervals, start, end, limit, peak, ua):
     return b64encode(output.getvalue()).decode("ascii")
 
 
+def wait_summary(item, ua):
+    if "error" in item:
+        return item["error"]
+    if item["peak_s"] is None:
+        return ("Для цієї ділянки бракує безперервного наземного запису." if ua else
+                "Continuous receiver coverage is missing for this window.")
+
+    def number(value):
+        text = f"{value:.6g}"
+        return text.replace(".", ",") if ua else text
+
+    peak = number(item["peak_s"])
+    lines = [f"Найдовше очікування оновлення — {peak} с." if ua else f"Longest wait for an update: {peak} s."]
+    if item["limit_s"] is None:
+        lines.append("Для оцінки перевищень виберіть межу очікування." if ua else
+                     "Select a waiting-time limit to assess exceedances.")
+    else:
+        limit, excess, share = (number(item[key]) for key in ("limit_s", "excess_s", "percent"))
+        count = item["count"]
+        lines.append(f"Межа — {limit} с. Кількість перевищень — {count}." if ua else
+                     f"Waiting limit: {limit} s. Exceedance count: {count}.")
+        lines.append(f"Сумарно понад межу — {excess} с ({share} % оціненого часу)." if ua else
+                     f"Total above the limit: {excess} s ({share}% of assessed time).")
+    if item["unknown_s"] > 0:
+        unknown = number(item["unknown_s"])
+        lines.append(f"Без оцінки — {unknown} с ділянки." if ua else f"Unassessed time: {unknown} s.")
+    return " ".join(lines)
+
+
 def wait_rows(item, ua):
     tr = lambda uk, en: uk if ua else en
     if "error" in item:

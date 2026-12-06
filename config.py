@@ -331,7 +331,7 @@ REQUIREMENT_REGISTER = [
                  "99.3% is the author's threshold for this test. Distinct message numbers are compared with the expected count. Assessing end-to-end service availability under D2.4 Appendix G, PERF.0010 requires other evidence.")),
     dict(id="C2-CON-001", metric_key="continuity", type="min", unit="fraction",
          target_val=CONTINUITY_TARGET, role="gate",
-         title=("Частка часу поза тривалими інтервалами між записами", "Share of time outside long recording gaps"),
+         title=("Частка часу поза тривалими інтервалами за бортовими мітками", "Share of time outside long gaps by onboard timestamps"),
          source=("Цільова частка часу задана авторами тесту. Межа інтервалу береться з параметрів перевірки. За бортовими мітками весь інтервал понад межу зараховується до перерв у записі.",
                  "The target time fraction is author-defined. The interval threshold comes from the test settings. The full interval between onboard timestamps counts as a recording gap when it exceeds the cutoff.")),
     dict(id="C2-LAT-001", metric_key="l_p95", type="max", unit="ms",

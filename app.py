@@ -6,7 +6,7 @@ import plotly.graph_objects as go
 import config
 from pdf_report import operator_summary_groups, pdf_download
 from html import escape
-from ground_wait import ground_wait, show_wait, wait_settings
+from ground_wait import ground_wait, show_wait, wait_settings, wait_summary
 from zone_conditions import zone_card
 from trial_plan import configuration_history, trial_card
 from mission_profiles import SOURCES, GUIDES
@@ -1455,6 +1455,7 @@ with tab_monte_carlo:
             results["packet_mc"] = simulate_packet_delay(df, l_threshold_ms, f_up, gnss_mode, seed,
                                                          partial(compute_metrics, gap_limit_s=recording_gap_s))
         mc = results["packet_mc"]
+        st.caption(("Початкове число генератора Монте-Карло" if ua else "Monte Carlo random seed") + f" · {mc['seed']}")
         edges = np.asarray(mc["bin_edges"])
         chart = go.Figure(go.Bar(x=(edges[:-1] + edges[1:]) / 2, y=mc["bin_counts"], width=np.diff(edges)))
         xticks, dy, ymax = histogram_axes(mc)
@@ -1496,11 +1497,10 @@ with tab_matrix:
     # БЛОК 1: EVIDENCE METADATA & DATA SANITY REPORT
     # ---------------------------------------------------------------------
     st.subheader(('1. Журнал та якість даних' if ua else '1. Recording and data quality'))
-    m_col1, m_col2, m_col3, m_col4 = st.columns(4)
-    m_col1.metric("SHA-256 Dataset Hash", res.get("dataset_hash", "N/A"))
+    m_col1, m_col2, m_col3 = st.columns(3)
+    m_col1.metric("Хеш журналу (SHA-256)" if ua else "Recording hash (SHA-256)", res.get("dataset_hash", "N/A"))
     m_col2.metric(('Кількість повідомлень' if ua else 'Message count'), f"{res.get('sample_count', 0):,}")
     m_col3.metric(('Тривалість запису' if ua else 'Recording duration'), f"{res.get('duration_s', 0.0):.1f} " + ('с' if ua else 's'))
-    m_col4.metric(('Початкове число Монте-Карло' if ua else 'Monte Carlo seed'), seed)
     
     st.caption(("Бортовий час" if ua else "Aircraft time") + f" · {res['board_start_ms']:g}–{res['board_end_ms']:g} " + ("мс" if ua else "ms"))
     
@@ -1529,14 +1529,19 @@ with tab_matrix:
 
     st.subheader("2. Критерії оцінювання" if ua else "2. Screening criteria")
     st.caption(scope)
-    roles = {"gate": ("Критерій технічного тесту журналу", "Recording test criterion"),
-             "index": ("Дослідницький орієнтир", "Research reference"),
-             "context": ("Додаткова діагностика", "Additional diagnostic")}
-    for row in requirement_results:
-        if row["id"] in ("C2-IDX-001", "C2-MIN-001"):
-            continue
+    def show_criterion(row):
         st.markdown(f"**{row['verdict']}** · {comparison_text(row)}")
-        st.caption(f"{row['id']} · {roles[row['role']][lang_idx]} · {row['source']}")
+        st.caption(f"{row['id']} · {row['source']}")
+
+    st.markdown("**Основні перевірки пакетного журналу**" if ua else "**Core packet recording checks**")
+    for row in gates:
+        show_criterion(row)
+
+    st.info(("**Наземна станція.** " if ua else "**Ground station.** ") + wait_summary(wait_result, ua))
+    st.markdown("**Додаткові вимірювання**" if ua else "**Additional measurements**")
+    for row in requirement_results:
+        if row["role"] == "context" and row["id"] != "C2-MIN-001":
+            show_criterion(row)
     st.markdown("---")
 
     # ---------------------------------------------------------------------
