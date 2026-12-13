@@ -86,27 +86,36 @@ NUMBERS = {
 }
 
 
+LIST_ITEMS = {
+    "alert_evidence_types": ("manual", "limit", "observation"),
+    "c2_requirement_choices": (*C2_EXAMPLES, "manual"),
+    "zone_kinds": tuple(KINDS),
+}
+NON_NULL = {"lang_select", "mc_seed", "custom_rate_hz", "custom_delay_ms", "recording_gap_s"}
+
+
+def field_rules():
+    """Ordered name patterns shared by the importer and the external-file guide."""
+    yield r"phase_[0-9a-f]{64}_enabled", bool
+    yield r"phase_[0-9a-f]{64}_(reference|phase)_(start|end)", (float, 0.0, None)
+    for profile in (*config.SCENARIO_PRESETS, *config.NETWORK_PRESETS):
+        for prefix, rule in (("override_profile_", bool), ("override_delay_", (int, 50, 2500)),
+                             ("override_rate_", (float, 0.01, None))):
+            yield re.escape(prefix + profile), rule
+    yield from ((key, list) for key in LIST_ITEMS)
+    yield TEXT, str
+    yield BOOL, bool
+    yield from OPTIONS.items()
+    yield from NUMBERS.items()
+
+
+FIELD_RULES = [(re.compile(pattern, re.DOTALL), rule) for pattern, rule in field_rules()]
+
+
 def input_rule(key):
-    if re.fullmatch(r"phase_[0-9a-f]{64}_enabled", key):
-        return bool
-    if re.fullmatch(r"phase_[0-9a-f]{64}_(reference|phase)_(start|end)", key):
-        return (float, 0.0, None)
-    for prefix, rule in (("override_profile_",bool),("override_delay_",(int,50,2500)),("override_rate_",(float,0.01,None))):
-        if key.startswith(prefix) and key[len(prefix):] in (*config.SCENARIO_PRESETS,*config.NETWORK_PRESETS):
+    for pattern, rule in FIELD_RULES:
+        if pattern.fullmatch(key):
             return rule
-    # Custom antenna descriptions also end in "_antennas".
-    if key in ("alert_evidence_types", "c2_requirement_choices", "zone_kinds"):
-        return list
-    if re.fullmatch(TEXT, key, re.DOTALL):
-        return str
-    if re.fullmatch(BOOL, key, re.DOTALL):
-        return bool
-    for pattern, values in OPTIONS.items():
-        if re.fullmatch(pattern, key, re.DOTALL):
-            return values
-    for pattern, limits in NUMBERS.items():
-        if re.fullmatch(pattern, key, re.DOTALL):
-            return limits
     return None
 
 
@@ -130,13 +139,11 @@ def read_mission(data):
         if rule is None:
             raise ValueError(key)
         if rule is list:
-            allowed = (*C2_EXAMPLES, "manual") if key == "c2_requirement_choices" else ("manual", "limit", "observation")
-            if key == "zone_kinds":
-                allowed = tuple(KINDS)
+            allowed = LIST_ITEMS[key]
             if not isinstance(value, list) or any(v not in allowed for v in value) or len(value) != len(set(value)):
                 raise ValueError(key)
         elif value is None:
-            if rule is str or rule is bool or key.startswith(("override_delay_", "override_rate_")) or key in ("lang_select", "mc_seed", "custom_rate_hz", "custom_delay_ms", "recording_gap_s"):
+            if rule is str or rule is bool or key.startswith(("override_delay_", "override_rate_")) or key in NON_NULL:
                 raise ValueError(key)
         elif rule is str or rule is bool:
             if type(value) is not rule:

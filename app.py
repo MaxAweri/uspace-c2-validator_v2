@@ -14,6 +14,7 @@ from mission_summary import ROW_COLOURS, ROW_NAMES, report_row_role, EQUIPMENT_T
 import hashlib
 import json
 from io import BytesIO
+from mission_json_guide import show_mission_format
 from mission_file import input_rule, REVIEW, download_mission, import_mission, reset_mission, restore_hidden_fields, review_signature
 from field_guidance import show_field_guide
 from air_risk import air_risk_block, residual_air_risk, tactical_measures
@@ -118,6 +119,8 @@ file_panel.file_uploader("Відкрити параметри · JSON" if ua els
                          type=["json"], key=upload_key, on_change=import_mission, args=(upload_key,),
                          help="Замінює параметри форми. Журнал CSV завантажується окремо." if ua else
                               "Replaces the form inputs. Upload the CSV recording separately.")
+if file_panel.button("Вимоги до структури JSON" if ua else "JSON format requirements", key="mission_json_guide"):
+    show_mission_format(ua)
 if st.session_state.get("project_error"):
     file_panel.error(("Не вдалося імпортувати файл: " if ua else "Could not import file: ") +
                      st.session_state.project_error)
