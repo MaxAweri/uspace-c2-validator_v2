@@ -3,6 +3,8 @@ import ast
 import hashlib
 import json
 from pathlib import Path
+from io import BytesIO
+from pypdf import PdfReader
 from unittest import TestCase
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -76,6 +78,19 @@ class TestRecordingReport(TestCase):
                 base = ROOT / "examples/reviewer" / case
                 csv = base.with_suffix(".csv")
                 output = analyse(csv.name, csv.read_bytes(), base.with_suffix(".json").read_bytes())
+                cover = " ".join(PdfReader(BytesIO(output["pdf"])).pages[0].extract_text().split())
+                stream, mission = cover.split("Відповідь на запитання оператора")
+                self.assertIn("Перевірка телеметрії", stream)
+                self.assertIn("20 мс", stream)
+                self.assertIn("750 мс", stream)
+                self.assertIn("PASS", stream)
+                self.assertIn(verdict, mission)
+                self.assertIn("600 мс", mission)
+                if case == "04_delivery_uncertain":
+                    self.assertIn("585-625", mission)
+                    self.assertIn("900 мс", mission)
+                if case == "03_delivery_partial":
+                    self.assertIn("для M3", mission)
                 rows = output["report"]["evidence_context"]["mission"]["command_rows"]
                 values = {en: value for _, en, value in rows}
                 self.assertIn(verdict, values["Document limit"])

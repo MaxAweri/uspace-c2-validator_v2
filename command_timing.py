@@ -92,8 +92,8 @@ def command_rows(frame, ua, confirmed, reference, documented, manual, rationale=
             result += tr(f" · у межах {within} із {len(events)} виданих",
                          f" · {within} within limit out of {len(events)} issued")
         if ambiguous:
-            result += tr(f" · межу перетинають {ambiguous} інтервал(и)", f" · {ambiguous} interval(s) straddle the limit")
-            action = tr("Уточніть похибку суміщення міток за контрольними подіями цього сеансу.",
+            result += tr(f" · невизначених результатів: {ambiguous}", f" · {ambiguous} interval(s) straddle the limit")
+            action = tr("Уточніть похибку узгодження годинників за контрольними подіями цього сеансу.",
                         "Refine the timestamp alignment bound using reference events from this session.")
             if action not in actions:
                 actions.append(action)

@@ -4,7 +4,7 @@ import numpy as np
 import plotly.express as px
 import plotly.graph_objects as go
 import config
-from pdf_report import operator_summary_groups, pdf_download
+from pdf_report import assessment_overview, operator_summary_groups, pdf_download
 from html import escape
 from ground_wait import ground_wait, show_wait, wait_settings, wait_summary
 from zone_conditions import zone_card
@@ -140,11 +140,11 @@ elif st.session_state.get(upload_key) is not None:
                            if ua else "Replaces current edits with the file values. Upload the CSV separately afterwards.")
 
 
-def show_summary_table(title, rows):
+def show_summary_table(title, rows, band=None):
     def cell(value):
         if value is None or value == "":
             value = "Поки невідомо" if ua else "Unknown"
-        return escape(str(value))
+        return escape(str(value).replace("—", "-").replace("–", "-"))
 
     html_rows = []
     for label, value in rows:
@@ -155,7 +155,8 @@ def show_summary_table(title, rows):
         colour = ROW_COLOURS[role]
         data_style = f' style="background:{colour}"' if role != "known" else ""
         html_rows.append(f'<tr><th style="background:{colour}" scope="row">{cell(label)}</th><td{data_style}>{content}</td></tr>')
-    st.html(f'<table class="mission-report-table"><caption>{cell(title)}</caption><tbody>{"".join(html_rows)}</tbody></table>')
+    heading_style = f' style="background:{band};color:white;padding:.45em .6em"' if band else ""
+    st.html(f'<table class="mission-report-table"><caption{heading_style}>{cell(title)}</caption><tbody>{"".join(html_rows)}</tbody></table>')
 
 
 def show_field_tables(report, selected=None):
@@ -168,7 +169,18 @@ def show_field_tables(report, selected=None):
             show_summary_table(f"{number}. {title}", [(uk if ua else en, value) for uk, en, value in rows])
 
 
+def show_assessment_overview(report):
+    question, groups = assessment_overview(report, ua)
+    with st.container(border=True):
+        st.caption("Запитання оператора" if ua else "Operator’s question")
+        st.html(f'<strong style="overflow-wrap:anywhere">{escape(question)}</strong>')
+        for (title, rows), band in zip(groups, ("#224D71", "#11625F")):
+            if rows:
+                show_summary_table(title, rows, band)
+
+
 def show_mission_report(report, packet_results=None):
+    show_assessment_overview(report)
     st.html(" ".join(f'<span style="background:{ROW_COLOURS[role]};color:#000;border:1px solid #808080;padding:.25em .6em;font-family:Calibri,Arial,sans-serif">{names[0 if ua else 1]}</span>' for role, names in ROW_NAMES.items()))
     with st.expander("Заповнені поля звіту" if ua else "Report fields"):
         show_field_tables(report)
@@ -463,6 +475,7 @@ if not (set(config.REQUIRED_COLUMNS).issubset(df.columns) or {"time", *STATUS_CO
             with panels["report"]:
                 pdf_download(report, ua)
             if active == "analysis":
+                show_assessment_overview(report)
                 show_summary_table("Бортовий приймач" if ua else "Onboard receiver", observations)
     elif active in ("analysis", "report"):
         st.info("Натисніть «Розрахувати» в блоці перевірки журналу." if ua else
@@ -493,6 +506,7 @@ if ground_only:
             with panels["report"]:
                 pdf_download(report, ua)
             if active == "analysis":
+                show_assessment_overview(report)
                 show_wait(item, ua)
         with panels["report"]:
             st.download_button("Технічні дані (JSON)" if ua else "Assessment data (JSON)",
@@ -1039,9 +1053,7 @@ if sora["alert_limit_source"]:
 if elapsed_ms is not None:
     pilot_evidence += (f" Вимірювання оператора: {elapsed_ms:g} мс." if ua else f" Operator measurement: {elapsed_ms:g} ms.")
 evidence_context["pilot_timing"] = dict(question=pilot_question, evidence=pilot_evidence, next_action=pilot_next)
-if active == "analysis":
-    st.markdown(f"**{pilot_question}**")
-    st.write(pilot_evidence + " " + pilot_next)
+monitor_selected = any(item["id"] == "monitor" for item in sora.get("mission_requirements", []))
 
 # Evidence text is localised. Invalidate measurements only for changes to inputs.
 mission_inputs = {k: v for k, v in st.session_state.to_dict().items()
@@ -1129,6 +1141,8 @@ elif active == "report" and uploaded_file is not None and results is None:
 if active != "analysis" and not refresh_report:
     finish_page()
 if results is None or results["inputs"] != run_inputs:
+    if monitor_selected:
+        st.caption(pilot_question + " " + pilot_next)
     st.info("Натисніть «Розрахувати» для поточного файлу й параметрів."
             if lang_code == "ua" else "Calculate results for the current file and settings.")
     finish_page()
@@ -1138,6 +1152,7 @@ if results is None or results["inputs"] != run_inputs:
 # -----------------------------------------------------------------------------
 if is_radio:
     offer_mission_pdf(results["radio_report"])
+    show_assessment_overview(results["radio_report"])
     show_radio_session(df, results["radio_report"], ua)
     show_evidence_gaps(evidence_context, ua)
     finish_page()
@@ -1257,7 +1272,7 @@ elif all(row["verdict"] == "PASS" for row in gates):
 else:
     status = config.STATUS_NOT_ASSESSABLE
 
-st.markdown(f"### {t['verdict_header']}")
+overview_slot = st.container()
 
 origin_text = ("Синтетичний запис" if ua else "Synthetic recording") if is_synthetic else (
     "Походження запису не підтверджено" if ua else "Recording origin unverified")
@@ -1273,21 +1288,11 @@ for row in gates:
             if all(g["verdict"] == "PASS" for g in gates if g["id"] != row["id"]):
                 detail += (" Інші три перевірки пройдено." if ua else " The other three checks passed.")
         recording_summary.append(detail + " · " + row["source"])
-for line in recording_summary:
-    st.write(line)
-if quality_reasons:
-    st.warning("NOT ASSESSABLE · " + " · ".join(quality_reasons))
-elif failed_gates:
-    st.error(f"FAIL · {len(failed_gates)} / {len(gates)} " +
-             ("інженерних критеріїв порушено" if ua else "engineering criteria failed"))
-
-else:
-    if status == config.STATUS_PASS:
-        st.success("PASS · " + ("Усі чотири виміряні показники в межах інженерних порогів." if ua else
-                                "All four measured indicators meet the engineering thresholds."))
-    else:
-        st.warning("NOT ASSESSABLE · " + ("Недостатньо вимірювань для перевірки." if ua else "Missing measurements for the checks."))
-st.caption(pilot_question + " " + pilot_next)
+with st.expander("Докладні умови перевірки телеметрії" if ua else "Telemetry check details"):
+    for line in recording_summary:
+        st.write(line)
+    if monitor_selected:
+        st.caption(pilot_question + " " + pilot_next)
 if not sequence_known:
     st.info(sequence_note)
 reception_summary = (("Найдовша пауза між отриманими повідомленнями на землі" if ua else
@@ -1690,6 +1695,8 @@ with tab_matrix:
     results["report_language"] = lang_code
     if refresh_report:
         st.rerun()
+    with overview_slot:
+        show_assessment_overview(export_report)
     offer_mission_pdf(export_report, results)
 
     st.download_button(

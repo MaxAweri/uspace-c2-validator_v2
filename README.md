@@ -1,12 +1,16 @@
 # U-space C2 Validator
 
-Українсько-англійський вебзастосунок для попередньої оцінки каналу керування та контролю (C2) конкретної цивільної операції БАС у просторі U-space. Результат роботи — звіт, у якому оператор бачить, що виміряно за журналом, які твердження спираються на його документи та яку наступну перевірку провести.
+## Результати перевірки телеметрії та висновок для оператора
+
+На екрані й на першій сторінці звіту PDF окремо наведено результати перевірки телеметрії та відповідь на запитання оператора. Наприклад, коли телеметрія надходила вчасно, але в записі бракує мітки виконання команди, програма показує, яку подію ще потрібно знайти.
+
+Програмне забезпечення з українським та англійським інтерфейсом для попередньої оцінки каналу керування та контролю (C2) конкретної цивільної операції БАС у просторі U-space. Результат роботи - звіт, у якому оператор бачить, що виміряно за журналом, які твердження спираються на його документи та яку наступну перевірку провести.
 
 The bilingual app helps a civil UAS operator prepare C2 evidence for a U-space operation. Packet reports show the measurements, test settings and their sources. [Packet test method](docs/method.md#packet-settings).
 
 Магістерський дипломний проєкт Інженерної школи Київської школи економіки. Спеціальність G12 (134), освітньо-професійна програма «Безпілотні літальні апарати».
 
-[Відкрити застосунок у браузері](https://uspace-c2-validatorv2-fdmyxr2yyguponhierwnru.streamlit.app/) · [Інструкція для викладача](docs/reviewer.md)
+[Відкрити застосунок у браузері](https://uspace-c2-validatorv2-fdmyxr2yyguponhierwnru.streamlit.app/) · [Порядок перевірки](docs/reviewer.md)
 
 **Очікування оновлень на землі / Waiting for ground updates.** [Контрольний приклад із CSV, карткою місії та PDF / Reproducible example](docs/reviewer.md#ground-wait).
 
@@ -16,7 +20,7 @@ The bilingual app helps a civil UAS operator prepare C2 evidence for a U-space o
 
 ## Почати перевірку
 
-[Інструкція для викладача і чотири приклади з очікуваними результатами](docs/reviewer.md) · [Формати даних і методика](docs/method.md) · [Повідомити про помилку](https://github.com/MaxAweri/uspace-c2-validator_v2/issues/new?template=review.md)
+[Порядок перевірки і чотири приклади з очікуваними результатами](docs/reviewer.md) · [Формати даних і методика](docs/method.md) · [Повідомити про помилку](https://github.com/MaxAweri/uspace-c2-validator_v2/issues/new?template=review.md)
 
 1. Опишіть місію, ділянку маршруту, обладнання і питання про C2 або відновіть картку з JSON.
    У блоці **Файл місії → Вимоги до структури JSON** можна завантажити приклад картки та JSON Schema, щоб формувати файли версії 1 у власній системі. In **Mission file → JSON format requirements**, download the example and schema to generate cards externally.
@@ -41,14 +45,14 @@ cd uspace-c2-validator_v2
 python -m venv .venv
 ```
 
-Активуйте середовище у Windows PowerShell командою `.\.venv\Scripts\Activate.ps1`, у Linux/macOS — `source .venv/bin/activate`.
+Активуйте середовище у Windows PowerShell командою `.\.venv\Scripts\Activate.ps1`, у Linux/macOS - `source .venv/bin/activate`.
 
 ```sh
 python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Відкрийте адресу, виведену Streamlit (типово http://localhost:8501). У Linux для українського PDF встановіть DejaVu Sans, наприклад пакет Debian `fonts-dejavu-core`. Запуск тестів — `python -m unittest discover -v`.
+Відкрийте адресу, виведену Streamlit (типово http://localhost:8501). У Linux для українського PDF встановіть DejaVu Sans, наприклад пакет Debian `fonts-dejavu-core`. Запуск тестів - `python -m unittest discover -v`.
 
 ## Структура
 

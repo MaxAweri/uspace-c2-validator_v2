@@ -29,6 +29,110 @@ from ground_wait import wait_rows, chart_note
 from zone_conditions import compare_gap
 
 
+def assessment_overview(report, ua):
+    """Keep the technical checks and the evidence for the operator's question separate."""
+    def tr(uk, en):
+        return uk if ua else en
+
+    def number(value):
+        text = f"{value:.3f}".rstrip("0").rstrip(".")
+        return text.replace(".", ",") if ua else text
+
+    mission = report["evidence_context"]["mission"]
+    commands = mission.get("command_rows")
+    requirements = mission["sora"].get("mission_requirements", [])
+    topic = requirements[0]["id"] if requirements else None
+    question = mission.get("c2_question")
+    waiting = report.get("ground_wait") or {}
+    gates = [item for item in report.get("requirements", []) if item["role"] == "gate"]
+    data, answer = [], []
+    title = tr("Перевірка телеметрії", "Telemetry checks")
+    if gates:
+        passed = sum(item["verdict"] == "PASS" for item in gates)
+        data.append((tr("Критерії для запису", "Recording criteria"),
+                     f"{report['status']} · " + tr(f"виконано {passed} із {len(gates)}", f"{passed} of {len(gates)} met")))
+        for item in gates:
+            latency = item["id"] == "C2-LAT-001"
+            if not latency and item["verdict"] == "PASS":
+                continue
+            _, (_, value, limit, verdict) = criterion_rows([item], ua)
+            label = tr("P95 додаткової затримки", "P95 excess delay") if latency else item["measurement"]
+            data.append((label, tr(f"{value} · допустиме значення {limit} · {verdict}", f"{value}, limit {limit} · {verdict}")))
+        data.append((tr("Підстава", "Basis"), tr(
+            "Для телеметрії використано межі з параметрів перевірки. Підставу вибору кожної межі наведено у звіті.",
+            "The calculation settings define these thresholds. Sources are listed with each indicator.")))
+        for reason in report.get("quality_reasons", []):
+            data.append((tr("Обмеження", "Limitation"), reason))
+    else:
+        title = tr("Дані для перевірки", "Evidence available")
+        if report.get("report_type") == "ground":
+            evidence = tr("Час приймання повідомлень на землі", "Ground reception timestamps")
+        elif "states" in report:
+            evidence = tr("Позначки станів борту й наземної станції", "Recorded airborne and ground states")
+        elif report.get("receiver_rows"):
+            evidence = tr("Стан приймача за бортовим записом", "Receiver state from the onboard recording")
+        else:
+            evidence = tr("Картка місії без файлу даних", "Mission card only")
+        data.append((tr("Джерело", "Source"), evidence))
+        data.append((tr("Телеметрія", "Telemetry"), tr(
+            "Чотири показники потоку за цими даними не розраховано.",
+            "The four packet indicators were not calculated from this evidence.")))
+
+    if commands:
+        answer.extend((uk if ua else en, value) for uk, en, value in commands
+                      if en != "Issue and execution timestamps")
+    elif topic in (None, "updates") and waiting.get("limit_s") is not None and waiting.get("peak_s") is not None:
+        unit = tr(" с", " s")
+        answer.append((tr("Найдовше очікування", "Longest wait"), number(waiting["peak_s"]) + unit))
+        answer.append((tr("Допустимий час", "Waiting limit"),
+                       number(waiting["limit_s"]) + unit + " · " + str(waiting.get("basis") or tr("джерело не вказано", "source unspecified"))))
+        if waiting.get("excess_s") is not None:
+            answer.append((tr("Час понад межу", "Time over limit"), number(waiting["excess_s"]) + unit))
+        if waiting.get("unknown_s"):
+            answer.append((tr("Поза спостереженням", "Unobserved time"), number(waiting["unknown_s"]) + unit))
+        answer.append((tr("Що перевірити", "Next check"), tr(
+            "Зіставте час очікування з етапом польоту, для якого обрано межу.",
+            "Match the observed wait to the flight phase covered by the limit.")))
+    elif not topic and report.get("excess_delay_events"):
+        events = report["excess_delay_events"]
+        count, total, limit = events["count"], events["n"], number(events["threshold_ms"])
+        answer.append((tr("Окремі повідомлення", "Individual messages"),
+                       tr(f"Затримка понад {limit} мс у {count} із {total}.",
+                          f"{count} of {total} exceeded {limit} ms.")))
+        if count:
+            answer.append((tr("Найдовша серія", "Longest run"),
+                           tr("Повідомлень поспіль", "Consecutive messages") + f" · {events['longest_run']}"))
+        if report.get("max_reception_gap_s") is not None:
+            answer.append((tr("Найдовша пауза на землі", "Longest arrival gap"),
+                           number(report["max_reception_gap_s"]) + tr(" с", " s")))
+        phase = report.get("phase_comparison") or {}
+        if "local" in phase and "reference" in phase:
+            local, ref = (number(phase[k]["p95_ms"]) for k in ("local", "reference"))
+            answer.append((tr("P95 для вибраних повідомлень", "Selected messages, P95"), tr(
+                f"{local} мс за базовим рівнем цієї ділянки, {ref} мс за рівнем контрольної ділянки.",
+                f"{local} ms with the local baseline, {ref} ms with the reference baseline.")))
+        answer.append((tr("Що перевірити", "Next check"), tr(
+            "Звірте інтервали між надходженнями з часом дії пілота. Для перевірки команди або попередження потрібні окремі мітки.",
+            "Relate the gaps to the pilot’s task. Commands and alerts require separate event timestamps.")))
+    else:
+        # Reuse the full report's decision, including any missing evidence and next step.
+        details = operator_summary_groups(report, ua)[0][1]
+        keep = {tr(*pair) for pair in [
+            ("Пріоритетна властивість", "Priority property"), ("Що відомо", "What is known"),
+            ("Чого бракує", "Missing information"), ("Перша дія", "First action"),
+            ("Що відомо про приймач", "What is known about the receiver"),
+            ("За записом реєстратора", "Recorder observations")]}
+        answer = [(label, value) for label, value in details if label in keep]
+        if not answer and waiting:
+            answer = [(tr("Очікування", "Waiting time"), waiting.get("error") or
+                       tr("Задайте межу очікування для цієї ділянки.", "Set a waiting limit for this segment."))]
+    if not topic and not commands and gates:
+        answer.append((tr("Межі висновку", "Scope"), tr("Результат стосується завантаженого запису та заданих умов перевірки.", "The result applies to this recording and the selected test settings.")))
+    if not question:
+        question = tr("Запитання у картці місії не зазначено.", "No question specified in the mission card.")
+    return question, [(title, data), (tr("Відповідь на запитання оператора", "Answer to the operator’s question"), answer)]
+
+
 def operator_summary_groups(report, ua):
     def tr(uk, en):
         return uk if ua else en
@@ -64,8 +168,8 @@ def operator_summary_groups(report, ua):
             if record.get("alert_elapsed_ms") is None or not record.get("pilot_observation_reference"):
                 answer = sora.get("pilot_indication")
                 if answer:
-                    answer = tr("Опис, указаний оператором: ", "Description supplied by the operator: ") + answer
-                gap_text = tr("Своєчасність індикації у цьому сеансі ще не встановлена. Потрібні момент події та момент появи попередження на пульті.", "Timely indication during this session has not been established. The event and controller alert times are needed.")
+                    answer = tr("Відомості оператора - ", "Description supplied by the operator: ") + answer
+                gap_text = tr("За цими даними не можна визначити, коли на пульті з’явилося попередження. Потрібні мітки контрольної події та появи індикації.", "Timely indication during this session has not been established. The event and controller alert times are needed.")
                 if sora.get("alert_limit_ms") is None or not sora.get("alert_limit_source"):
                     gap_text += tr(" Для оцінки своєчасності бракує також обґрунтованої межі часу.", " A documented time limit is also needed to assess timeliness.")
                 action = tr("Зіставте контрольну подію з появою попередження на записі пульта за спільною часовою шкалою.", "Match the reference event to the alert on the controller recording using a common time base.")
@@ -116,12 +220,14 @@ def operator_summary_groups(report, ua):
     elif report.get("report_type") == "ground":
         for name,value in wait_rows(report["ground_wait"], ua)[:3]:
             rows.append((name,value))
+    elif (report.get("ground_wait") or {}).get("limit_s") is not None:
+        add("Наступна перевірка", "Next check", tr("Звірте час перевищення з подіями на вибраній ділянці.", "Match the excess wait to the events on this segment."))
     elif report.get("receiver_rows"):
         observations = dict(report["receiver_rows"])
         add("Що відомо про приймач", "What is known about the receiver", observations.get(tr("Спостереження RX", "RX observation")))
         add("Перша дія", "First action", observations.get(tr("Наступна дія", "Next action")))
     else:
-        add("Чого бракує", "Missing information", tr("Властивість C2 для цієї місії ще не вибрана.", "A C2 property has yet to be selected for this mission."))
+        add("Чого бракує", "Missing information", tr("У картці не вказано, яку характеристику зв’язку потрібно перевірити.", "A C2 property has yet to be selected for this mission."))
         add("Перша дія", "First action", tr("Оберіть у картці вимогу, яка відповідає питанню оператора.", "Select the requirement that addresses the operator’s question."))
     delay_gate = next((item for item in report.get("requirements", []) if item["id"] == "C2-LAT-001"), None)
     if delay_gate:
@@ -227,7 +333,7 @@ def weight_chart(scores, ua):
         chart.add(Rect(46,y-1,370,10,fillColor=colors.HexColor("#EBF0F4"),strokeColor=None))
         chart.add(Rect(46,y-1,3.7*score,10,fillColor=colors.HexColor("#355F86"),strokeColor=None))
         chart.add(String(428,y,f"{score:.2f}",fontName="ReportText",fontSize=10))
-    chart.add(String(46,4,"R_C2, бали (0–100)" if ua else "R_C2, points (0–100)",fontName="ReportText",fontSize=9))
+    chart.add(String(46,4,"R_C2, бали (0-100)" if ua else "R_C2, points (0-100)",fontName="ReportText",fontSize=9))
     return chart
 
 
@@ -380,7 +486,7 @@ class SimulationHistogram(Flowable):
         c.setDash()
         labels = (("Середнє моделі", "Медіана моделі", "Центральні 95 % симуляцій") if ua else
                   ("Model mean", "Model median", "Central 95% of simulations"))
-        values = (f"{mc['mean_pct']:.2f}", f"{mc['median_pct']:.2f}", f"{mc['p025_pct']:.2f}–{mc['p975_pct']:.2f}")
+        values = (f"{mc['mean_pct']:.2f}", f"{mc['median_pct']:.2f}", f"{mc['p025_pct']:.2f}-{mc['p975_pct']:.2f}")
         for i, (label, value) in enumerate(zip(labels, values)):
             c.setFont("ReportText", 9)
             c.drawString(x+i*147, 23, label)
@@ -474,7 +580,7 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
     unknown = tr("Поки невідомо", "Unknown")
     def para(value, size=11, color="#000000", bold=False):
         style = ParagraphStyle("body", fontName="ReportBold" if bold else "ReportText", fontSize=size, leading=size * 1.24, textColor=color, keepWithNext=size >= 12)
-        return Paragraph(escape(str(value if value is not None and value != "" else unknown)).replace("\n", "<br/>"), style)
+        return Paragraph(escape(str(value if value is not None and value != "" else unknown).replace("—", "-").replace("–", "-")).replace("\n", "<br/>"), style)
 
     section_number = 0
     def section(label):
@@ -514,11 +620,26 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
 
     story.append(para(tr("Звіт про перевірку C2","C2 assessment report"), 14, "#000000", bold=True))
     story.append(para(tr("Матеріали оператора", "Operator evidence") + "  /  " + (tr("Картка місії", "Mission record") if documents_only else report["dataset_name"]), 10, "#000000"))
+    if rec.get("data_origin") == "synthetic":
+        story.append(para(tr("Синтетичні дані для перевірки програми","Synthetic recording for application testing"), 11, "#000000"))
+    question, panels = assessment_overview(report, ua)
+    if mission.get("objective"):
+        story.extend([Spacer(1, 9), para(mission["objective"], 11, "#354F60")])
+    story.extend([Spacer(1, 10), para(question, 14, "#153E60", bold=True)])
+    for (heading, rows), shade in zip(panels, ("#224D71", "#11625F")):
+        bar = Table([[para(heading, 12, "#FFFFFF", bold=True)]], colWidths=[508], hAlign="LEFT")
+        bar.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,-1),colors.HexColor(shade)),
+                                 ("TOPPADDING",(0,0),(-1,-1),6), ("BOTTOMPADDING",(0,0),(-1,-1),6)]))
+        bar.keepWithNext = True
+        story.extend([Spacer(1, 14), bar])
+        if rows:
+            grid(rows, [158,350])
+    story.extend([Spacer(1, 15), para(tr(
+        "Оператор перевіряє, чи відповідають умови запису, обладнання та джерело критерію вибраній ділянці польоту. Результат перевірки потоку сам по собі не підтверджує виконання команди або появи попередження.",
+        "Check the recording conditions, equipment and criterion source against the selected segment. Telemetry checks alone cannot establish command execution or alert timing."), 10, "#354F60"), PageBreak()])
     grid([[tr(*ROW_NAMES[role]), tr("Внесено або виміряно", "Entered or measured") if role == "known" else
            tr("Потрібне уточнення", "Requires clarification") if role == "gap" else tr("Що зробити оператору", "What to do next")]
           for role in ROW_NAMES], [166,342])
-    if rec.get("data_origin") == "synthetic":
-        story.append(para(tr("Синтетичний журнал для перевірки застосунку","Synthetic recording for application testing"), 11, "#000000"))
     for key, label, rows, notes in report_sections(report, ua):
         if key == "grc":
             story.append(PageBreak())
@@ -631,8 +752,8 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
                     story.append(KeepTogether([
                         para(labels["radar_title"], 11, "#000000", bold=True),
                         PacketRadar(packet_results, ua),
-                        para(tr("Шкала 0–100. Вісь затримки показує нормовану оцінку f_L. Інженерні цілі стосуються цього тесту.",
-                                "Scale 0–100. The delay axis shows the normalised score f_L. Engineering targets apply to this test."), 9),
+                        para(tr("Шкала 0-100. Вісь затримки показує нормовану оцінку f_L. Інженерні цілі стосуються цього тесту.",
+                                "Scale 0-100. The delay axis shows the normalised score f_L. Engineering targets apply to this test."), 9),
                     ]))
                 rows = criterion_rows(items, ua)
                 grid(rows,[271,74,70,93],True)

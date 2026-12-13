@@ -86,5 +86,7 @@ class GroundWaitingTests(TestCase):
             self.assertEqual(report["metrics"]["l_p95_ms"],1)
             pdf=PdfReader(BytesIO(result["pdf"]))
             pages = [(" ".join(page.extract_text().split()), bool(page.images)) for page in pdf.pages]
+            self.assertIn("Перевірка телеметрії", pages[0][0])
+            self.assertIn("Час понад межу " + ("3 с" if buffered else "0 с"), pages[0][0])
             self.assertTrue(any("Очікування оновлень на землі" in text for text, _ in pages))
             self.assertTrue(any("Синя лінія" in text and has_image for text, has_image in pages))
