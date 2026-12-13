@@ -56,7 +56,7 @@ GUIDES = [
     ('group_tactical', '6', 'Оберіть режим оцінюваної ділянки, наприклад BVLOS зі спостерігачем, і вкажіть відповідну процедуру.', 'Select the operating mode on the segment, e.g. BVLOS with an airspace observer, and identify the procedure.'),
     ('block_mission', '1', 'Почніть із завдання, країни й маршруту, наприклад доставка зі складу на судно.', 'Start with the objective, country and route, e.g. delivery from a warehouse to a ship.'),
     ('block_equipment', '1', 'Звірте комплектацію, наприклад модель пульта та антени, з обладнанням випробування.', 'Compare the planned equipment with the test configuration, e.g. controller model and antennas.'),
-    ('mission_file_panel_.*', 'ui', 'Відкрийте збережений JSON, наприклад 02_delivery_slow.json, і відновіть поля. Потім у журналі виберіть відповідний CSV.', 'Open the saved JSON, e.g. 02_delivery_slow.json, and restore the fields. Then select its matching CSV.'),
+    ('block_file', 'ui', 'Відкрийте збережений JSON, наприклад 02_delivery_slow.json, і відновіть поля. Потім у журналі виберіть відповідний CSV.', 'Open the saved JSON, e.g. 02_delivery_slow.json, and restore the fields. Then select its matching CSV.'),
     ("lang_select", "ui",
      "Оберіть мову форми й підказок, наприклад українську.",
      "Choose the language for the form and its help, e.g. Ukrainian."),

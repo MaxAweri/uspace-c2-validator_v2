@@ -162,6 +162,7 @@ def planned_equipment(ua):
 
 
 BLOCK_LABELS = {
+    "file": ("Файл місії", "Mission file"),
     "mission": ("Місія", "Mission"),
     "equipment": ("БАС і комплектація", "Aircraft and equipment"),
     "sora": ("SAIL і докази C2", "SAIL and C2 evidence"),

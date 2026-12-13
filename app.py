@@ -19,7 +19,7 @@ from mission_file import input_rule, REVIEW, download_mission, import_mission, r
 from field_guidance import show_field_guide
 from air_risk import air_risk_block, residual_air_risk, tactical_measures
 from ground_risk import final_ground_risk, ground_risk_block
-from mission import assurance_check, BLOCK_LABELS, c2_evidence_plan, mission_card, link_requirement_evidence, show_requirement_evidence, recording_context, show_evidence_gaps, sidebar_blocks
+from mission import assurance_check, BLOCK_LABELS, c2_evidence_plan, mission_card, link_requirement_evidence, show_requirement_evidence, recording_context, show_evidence_gaps, select_block, sidebar_blocks
 from packet_diagnostics import compare_phases, corrected_delays, diagnostic_rows, event_note, exceedances, phase_rows
 from packet_simulation import histogram_axes, histogram_markers, histogram_range, simulate_packet_delay, simulation_caption, placement_caption
 from radio_report import recording_positions, STATUS_COLUMNS, calculate_radio_session, show_radio_session, show_recording_help, show_weights
@@ -114,13 +114,22 @@ st.sidebar.button("Очистити всі поля" if ua else "Clear all field
                        if ua else "Clears the form, uploaded files and calculation results in this session.")
 reset_epoch = st.session_state.get("reset_epoch", 0)
 upload_key = f"project_upload_{reset_epoch}"
-file_panel = st.sidebar.expander("Файл місії" if ua else "Mission file", key=f"mission_file_panel_{reset_epoch}")
+active, panels = sidebar_blocks(ua)
+file_panel = panels["file"]
 file_panel.file_uploader("Відкрити параметри · JSON" if ua else "Open parameters · JSON",
                          type=["json"], key=upload_key, on_change=import_mission, args=(upload_key,),
                          help="Замінює параметри форми. Журнал CSV завантажується окремо." if ua else
                               "Replaces the form inputs. Upload the CSV recording separately.")
-if file_panel.button("Вимоги до структури JSON" if ua else "JSON format requirements", key="mission_json_guide"):
-    show_mission_format(ua)
+def toggle_json_format():
+    st.session_state.block_file = True
+    select_block("file")
+    st.session_state.show_json_format = not st.session_state.get("show_json_format", False)
+
+
+file_panel.button("Вимоги до структури JSON" if ua else "JSON format requirements", key="mission_json_guide",
+                  on_click=toggle_json_format,
+                  type="primary" if st.session_state.get("show_json_format") else "secondary",
+                  help="Показати або сховати довідку праворуч." if ua else "Show or hide the guide on the right.")
 if st.session_state.get("project_error"):
     file_panel.error(("Не вдалося імпортувати файл: " if ua else "Could not import file: ") +
                      st.session_state.project_error)
@@ -192,10 +201,17 @@ def finish_page():
     st.stop()
 
 
-active, panels = sidebar_blocks(ua)
 planned_mission = mission_card(ua, panels)
-show_field_guide(ua, planned_mission)
-if active == "mission":
+if active == "file" and st.session_state.get("show_json_format"):
+    with st.container(border=True, key="json_format_guide"):
+        show_mission_format(ua)
+else:
+    show_field_guide(ua, planned_mission)
+if active == "file" and not st.session_state.get("show_json_format"):
+    st.header("Файл місії" if ua else "Mission file")
+    st.write("Завантажте картку місії у форматі JSON або відкрийте вимоги до структури, щоб підготувати власний файл."
+             if ua else "Upload a JSON mission card or open the format requirements to prepare your own file.")
+elif active == "mission":
     st.header("Запланована місія" if ua else "Planned mission")
     st.write("Опишіть завдання, місце та відстань. Ці відомості увійдуть до звіту як умови, для яких ви перевіряєте зв’язок."
              if ua else "Describe the task, location and distance. The report records these as the conditions for your link assessment.")
