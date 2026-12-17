@@ -21,7 +21,7 @@ from field_guidance import show_field_guide
 from air_risk import air_risk_block, residual_air_risk, tactical_measures
 from ground_risk import final_ground_risk, ground_risk_block
 from mission import assurance_check, BLOCK_LABELS, c2_evidence_plan, mission_card, link_requirement_evidence, show_requirement_evidence, recording_context, show_evidence_gaps, select_block, sidebar_blocks
-from packet_diagnostics import delay_advice, delay_extremes, compare_phases, corrected_delays, diagnostic_rows, event_note, exceedances, phase_rows
+from packet_diagnostics import delay_correction_rows, delay_advice, delay_extremes, compare_phases, corrected_delays, diagnostic_rows, event_note, exceedances, phase_rows
 from packet_simulation import histogram_axes, histogram_markers, histogram_range, simulate_packet_delay, simulation_caption, placement_caption
 from radio_report import recording_positions, STATUS_COLUMNS, calculate_radio_session, show_radio_session, show_recording_help, show_weights
 from scipy.stats import norm, beta as beta_dist, lognorm
@@ -58,7 +58,9 @@ st.html('''<style>
         font-size:1.1rem; padding:.4rem 0 .25rem;}
     table.mission-report-table :is(th,td) {text-align:left; vertical-align:top; border:1px solid #808080;
         padding:.3rem .55rem; white-space:pre-line; overflow-wrap:anywhere;}
-    table.mission-report-table th {width:33%; font-weight:400;}
+    table.mission-report-table tbody th {width:33%; font-weight:400;}
+    table.mission-report-table thead th {color:#fff; background:#385D8A; font-weight:700;}
+    table.mission-report-table thead th:first-child {width:70%;}
     .mission-report-table td a {color:#0000ff; text-decoration:underline;}
     /* A single scroll surface for the form, including dynamically expanded risk panels. */
     [data-testid="stSidebarContent"] {
@@ -145,7 +147,7 @@ elif st.session_state.get(upload_key) is not None:
                            if ua else "Replaces current edits with the file values. Upload the CSV separately afterwards.")
 
 
-def show_summary_table(title, rows, band=None):
+def show_summary_table(title, rows, band=None, *, headers=None):
     def cell(value):
         if value is None or value == "":
             value = "Поки невідомо" if ua else "Unknown"
@@ -161,7 +163,16 @@ def show_summary_table(title, rows, band=None):
         data_style = f' style="background:{colour}"' if role != "known" else ""
         html_rows.append(f'<tr><th style="background:{colour}" scope="row">{cell(label)}</th><td{data_style}>{content}</td></tr>')
     heading_style = f' style="background:{band};color:white;padding:.45em .6em"' if band else ""
-    st.html(f'<table class="mission-report-table"><caption{heading_style}>{cell(title)}</caption><tbody>{"".join(html_rows)}</tbody></table>')
+    heading = f'<caption{heading_style}>{cell(title)}</caption>' if title else ""
+    if headers:
+        columns = "".join(f'<th scope="col">{cell(label)}</th>' for label in headers)
+        heading += f"<thead><tr>{columns}</tr></thead>"
+    st.html(f'<table class="mission-report-table">{heading}<tbody>{"".join(html_rows)}</tbody></table>')
+
+
+def show_delay_correction(rows, note):
+    show_summary_table(None, rows, headers=("Показник", "Значення") if ua else ("Measure", "Value"))
+    st.caption(note)
 
 
 def show_field_tables(report, selected=None):
@@ -193,6 +204,8 @@ def show_mission_report(report, packet_results=None):
             states = radio_state_rows(report, ua)
             st.table(pd.DataFrame(states[1:], columns=states[0]), hide_index=True)
         else:
+            if report.get("delay_rows"):
+                show_delay_correction(report["delay_rows"], report["delay_note"])
             for primary, uk, en in ((True, "Результати перевірки даних", "Primary recording checks"),
                                     (False, "Довідкові показники", "Supplementary indicators")):
                 items = [r for r in report.get("requirements", []) if (r["role"] == "gate") == primary]
@@ -215,7 +228,7 @@ def show_mission_report(report, packet_results=None):
         labels += [f"{label} {value}" for _, _, rows, _ in fields for label, _, value in rows]
         labels += [f"{label} {value}" for _, rows in groups for label, value in rows]
         if report.get("excess_delay_events"):
-            labels.append("L₉₅ L₉₉ P05 R_C2 f_L CHK")
+            labels.append("L₉₅ L₉₉ P₀₅ R_C2 f_L CHK")
             labels.extend(str(row.get("source", "")) for row in report.get("requirements", []))
         with st.expander("Позначення та скорочення"):
             show_summary_table("Пояснення до звіту", glossary(" ".join(labels)))
@@ -1013,8 +1026,8 @@ if not is_radio:
 if phase_windows is not None and active == "analysis":
     with st.container(border=True):
         st.write(guide)
-        st.caption("Порівнюємо L₉₅ за місцевим і контрольним P05. Основні перевірки охоплюють весь CSV."
-                   if ua else "Compare L₉₅ against local and reference P05. Primary checks cover the full CSV.")
+        st.caption("Порівнюємо L₉₅ за місцевим і контрольним P₀₅. Основні перевірки охоплюють весь CSV."
+                   if ua else "Compare L₉₅ against local and reference P₀₅. Primary checks cover the full CSV.")
 wait_config = None if is_radio else wait_settings(panels["analysis"], planned_mission.get("zone_conditions", {}),
                                                    dataset_hash, ua, True, phase_windows)
 run_inputs = {
@@ -1308,20 +1321,18 @@ if not sequence_known:
 reception_summary = (("Найдовша пауза між отриманими повідомленнями на землі" if ua else
                       "Longest interval between messages received on the ground") +
                      f" · {results['max_reception_gap_s']:g} " + ("с" if ua else "s"))
-delay_summary = (
-    f"Квантиль рівня 0,95 для різниці «отримання мінус відправлення» · {results['raw_p95_ms']:g} мс. "
-    f"Базовий P05 · {results['baseline_p05_ms']:g} мс. Скоригований L₉₅ · {l_p95:g} мс."
+delay_rows = delay_correction_rows(results["raw_p95_ms"], results["baseline_p05_ms"], l_p95, ua)
+delay_note = (
+    "Щоб оцінити додаткову затримку повідомлень, програма віднімає від кожної різниці часових міток "
+    "базове значення, визначене за даними цього запису. Значення, менші за 1 мс, програма прирівнює до 1 мс. "
+    "Для визначення абсолютної затримки потрібні відомості про синхронізацію годинників борту й наземної "
+    "станції та її похибку за час запису."
     if ua else
-    f"0.95 quantile of reception time minus send time · {results['raw_p95_ms']:g} ms. "
-    f"Baseline P05 · {results['baseline_p05_ms']:g} ms. Corrected L₉₅ · {l_p95:g} ms."
+    "To estimate excess delay, the software subtracts the baseline for this recording from each timestamp difference. "
+    "It sets values below 1 ms to 1 ms. Measuring absolute one-way delay requires evidence of clock synchronisation "
+    "between the aircraft and the ground station, including its uncertainty during the recording."
 )
-delay_note = ("Від кожної різниці віднімаємо базовий P05, піднімаємо значення нижче 1 мс до 1 мс і обчислюємо L₉₅. "
-              "Абсолютна одностороння затримка залишається невизначеною. Для її оцінки додайте запис синхронізації годинників борту та приймача з похибкою для цього сеансу."
-              if ua else
-              "Subtract the baseline P05 from each difference, set values below 1 ms to 1 ms, then calculate L₉₅. "
-              "Absolute one-way delay remains undetermined. To assess it, provide the aircraft and receiver clock synchronisation record and its uncertainty for this session.")
-st.write(delay_summary)
-st.caption(delay_note)
+show_delay_correction(delay_rows, delay_note)
 diagnostic = None
 phase = None
 if not blocking:
@@ -1685,7 +1696,8 @@ with tab_matrix:
         "excess_delay_events": diagnostic,
         "phase_comparison": phase,
         "ground_wait": wait_result,
-        "delay_summary": delay_summary,
+        "delay_rows": delay_rows,
+        "delay_summary": "\n".join(f"{label} – {value}" for label, value in delay_rows),
         "delay_note": delay_note,
         "missing_sequence_run_summary": run_summary,
         "reception_gap_summary": reception_summary,

@@ -18,7 +18,7 @@ from packet_diagnostics import diagnostic_rows
 
 
 # Коментарі та номери сторінок відповідають саме опублікованим восьми наборам.
-ARCHIVE_SHA256 = "68e22b8d78e71d328e9755c7b5f73d021dc40301db4f217c62e21c44fddae9a0"
+ARCHIVE_SHA256 = "ccb0c8bcfe07ea412c601e9feca0868fa55f533fc38bf88df34f7628f0de46d3"
 BLUE, LIGHT, INK = "#385D8A", "#DBE5F1", "#142436"
 LEFT, RIGHT = 43, 552
 WIDTH = RIGHT - LEFT

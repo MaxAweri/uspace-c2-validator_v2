@@ -37,7 +37,7 @@ The bilingual app helps a civil UAS operator prepare C2 evidence for a U-space o
 
 ## Збірник звітів із коментарями
 
-[Завантажте вісім контрольних прикладів C2_reports.zip](https://raw.githubusercontent.com/MaxAweri/uspace-c2-validator_v2/f65fb0586d422d737819e9bfa7e31fee373562be/C2_reports.zip) у каталог програми. Після встановлення залежностей виконайте команду
+[Завантажте вісім контрольних прикладів C2_reports.zip](https://raw.githubusercontent.com/MaxAweri/uspace-c2-validator_v2/8b920bb0016953cdb2acd9e17a9110eb91ff0002/C2_reports.zip) у каталог програми. Після встановлення залежностей виконайте команду
 
 ```sh
 python report_book.py C2_reports.zip Звіти_з_коментарями.pdf

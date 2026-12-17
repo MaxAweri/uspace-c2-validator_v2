@@ -49,6 +49,16 @@ def analyse(name, csv, mission=None, confirmed=False):
 
 
 class TestRecordingReport(TestCase):
+    def test_delay_correction_rows(self):
+        from packet_diagnostics import delay_correction_rows
+        ua = delay_correction_rows(80, 60, 20, True)
+        self.assertEqual([v for _, v in ua], ["80 мс", "60 мс", "20 мс"])
+        self.assertIn("P₀₅", ua[1][0])
+        self.assertIn("L₉₅", ua[2][0])
+        en = delay_correction_rows(60.5, 60, 1, False)
+        self.assertEqual([v for _, v in en], ["60.5 ms", "60 ms", "1 ms"])
+        self.assertEqual(delay_correction_rows(60.5, 60, 1, True)[0][1], "60,5 мс")
+
     def test_delay_extremes(self):
         from packet_diagnostics import delay_extremes
         values = [1] * 286 + [3000] * 15
@@ -88,6 +98,11 @@ class TestRecordingReport(TestCase):
         self.assertEqual(report["excess_delay_events"]["count"], 7)
         self.assertEqual(report["max_reception_gap_s"], 4)
         pages = PdfReader(BytesIO(output["pdf"])).pages
+        self.assertEqual([v for _, v in report["delay_rows"]], ["60 мс", "60 мс", "1 мс"])
+        text = " ".join(" ".join(p.extract_text().split()) for p in pages)
+        for label, value in report["delay_rows"]:
+            self.assertIn(f"{label} {value}", text)
+        self.assertIn("програма віднімає від кожної різниці часових міток", text)
         terms = pages[-1].extract_text()
         self.assertIn("Позначення та скорочення", terms)
         self.assertIn("L₉₉", terms)

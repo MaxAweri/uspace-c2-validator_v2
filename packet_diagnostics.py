@@ -100,6 +100,20 @@ def series_text(item, ua):
     return series
 
 
+def delay_correction_rows(raw_ms, baseline_ms, corrected_ms, ua):
+    """Display the three independently calculated values in the same order in each report."""
+    labels = (
+        ("Різниця часових міток до корекції (рівень 95 %)", "Timestamp difference before correction (95% level)"),
+        ("Базовий рівень (P₀₅)", "Baseline (P₀₅)"),
+        ("Додаткова затримка після корекції (L₉₅)", "Excess delay after correction (L₉₅)"),
+    )
+    rows = []
+    for (uk, en), value in zip(labels, (raw_ms, baseline_ms, corrected_ms), strict=True):
+        text = f"{value:g}"
+        rows.append((uk, text.replace(".", ",") + " мс") if ua else (en, text + " ms"))
+    return rows
+
+
 def diagnostic_rows(item, gap, ua):
     label = lambda uk, en: uk if ua else en
     rows = []
@@ -135,14 +149,14 @@ def phase_rows(phase, ua):
     rows = [(tr("Контрольна / оцінювана ділянки", "Reference / assessed windows"),
              f"{interval('reference')} (n={phase['reference_n']}) / {interval('phase')} (n={phase['phase_n']})"),
             (tr("Початок відліку за бортом", "Onboard time origin"), f"{np.format_float_positional(phase['origin_board_ms'], trim='-')} " + tr("мс", "ms"))]
-    for mode, label in [("local", tr("P05 оцінюваної ділянки", "Assessed-window P05")),
-                        ("reference", tr("P05 контрольної ділянки", "Reference-window P05"))]:
+    for mode, label in [("local", tr("P₀₅ оцінюваної ділянки", "Assessed-window P₀₅")),
+                        ("reference", tr("P₀₅ контрольної ділянки", "Reference-window P₀₅"))]:
         row = phase[mode]
         rows.append((label, f"{row['baseline_ms']:g} " + tr("мс", "ms") +
                      f" · L₉₅ {row['p95_ms']:g} " + tr("мс", "ms") +
                      f" · > {row['threshold_ms']:g} " + tr("мс", "ms") + f": {row['count']} / {row['n']}"))
-    for mode, label in [("local", tr("Серія за місцевим P05", "Run with local P05")),
-                        ("reference", tr("Серія за контрольним P05", "Run with reference P05"))]:
+    for mode, label in [("local", tr("Серія за місцевим P₀₅", "Run with local P₀₅")),
+                        ("reference", tr("Серія за контрольним P₀₅", "Run with reference P₀₅"))]:
         row = phase[mode]
         series = series_text(row, ua)
         rows.append((label, f"{row['fraction']:.2%} · " + series))

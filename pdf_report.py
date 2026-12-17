@@ -606,7 +606,7 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
         heading = para(f"{section_number}.  {label}", 12, "#24476A", bold=True)
         story.extend([Spacer(1, 10), heading])
 
-    def grid(rows, widths, header=False):
+    def make_grid(rows, widths, header=False):
         verdicts = {"PASS", "FAIL", "NOT ASSESSABLE"}
         body = []
         for index, row in enumerate(rows):
@@ -625,7 +625,10 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
                 table.setStyle(TableStyle([("BACKGROUND", (0,index), (0 if role == "known" else -1,index), colors.HexColor("#DBE5F1" if role == "known" else ROW_COLOURS[role]))]))
         if header:
             table.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#385D8A"))]))
-        story.append(table)
+        return table
+
+    def grid(rows, widths, header=False):
+        story.append(make_grid(rows, widths, header))
 
     context = report["evidence_context"]
     mission, rec = context["mission"], context["recording"]
@@ -707,7 +710,11 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
             story.extend([Spacer(1,10),para(tr("Інтервал віднесено до стану на його початку. Для оцінки затримки й повноти потрібен запис окремих повідомлень із часовими мітками та номерами.",
                                                "Intervals are attributed to their starting state. Assessing delay and completeness requires individual message timestamps and sequence numbers."))])
         else:
-            if report.get("delay_summary"):
+            if report.get("delay_rows"):
+                labels = (tr("Показник", "Measure"), tr("Значення", "Value"))
+                correction = make_grid([labels, *report["delay_rows"]], [356, 152], True)
+                story.append(KeepTogether([correction, Spacer(1, 4), para(report["delay_note"], 9), Spacer(1, 5)]))
+            elif report.get("delay_summary"):
                 story.append(KeepTogether([para(report["delay_summary"]), para(report["delay_note"], 9)]))
             if report.get("reception_gap_summary"):
                 story.append(para(report["reception_gap_summary"]))
