@@ -2,7 +2,7 @@
 # CORE CONSTANTS
 # -----------------------------------------------------------------------------
 REQUIRED_COLUMNS = ['timestamp_board_ms', 'timestamp_server_ms', 'seq_id']
-TOOL_VERSION = "2.5.0"
+TOOL_VERSION = "2.5.1"
 L_MAX = 5000.0
 OUTAGE_THRESHOLD_MS = 2000
 SENSITIVITY_DELTA = 0.10
@@ -32,7 +32,7 @@ LATENCY_TARGET_MS = 1000.0      # Default engineering threshold; replaced by act
 STATUS_PASS = "PASS (Технічним критеріям відповідає)"
 STATUS_CONDITIONAL = "CONDITIONAL (Потребує додаткових даних або усунення завад)"
 STATUS_FAIL = "FAIL (Критичні критерії не виконано)"
-STATUS_NOT_ASSESSABLE = "NOT ASSESSABLE (Недостатньо даних у логу)"
+STATUS_NOT_ASSESSABLE = "NOT ASSESSABLE (Недостатньо даних у записі)"
 
 # -----------------------------------------------------------------------------
 MIN_OUTAGE_GAP_S = 2.0
@@ -80,9 +80,9 @@ TRANSLATIONS = {
     "Українська": {
         "language_selector": "🌐 Мова / Language",
         "main_header": "U-space · Попередня оцінка каналу C2",
-        "sub_header": "Опишіть місію та оцініть наземний і повітряний ризики за SORA. Перевірте, що журнал зв’язку підтверджує щодо каналу керування (C2) та яких доказів ще бракує.",
+        "sub_header": "Опишіть місію й оцініть наземний і повітряний ризики за методикою оцінювання ризику конкретної операції (SORA). З’ясуйте, які характеристики каналу зв’язку для керування бортом та обміну даними (C2) можна оцінити за записом і яких відомостей бракує.",
         "sidebar_header": "⚙️ Вхідні параметри та сценарій",
-        "file_upload": "Завантажити журнал зв’язку (CSV)",
+        "file_upload": "Завантажити дані зв’язку (CSV)",
         "network_preset": "⚡ Пресет стандарту зв'язку / Network Preset",
         "scenario_preset": "🛸 Пресет операційного сценарію / Operation Scenario Preset",
         "gnss_mode": "🛰️ Режим супутникової навігації (GNSS)",
@@ -90,15 +90,15 @@ TRANSLATIONS = {
         "sail_class": "Рівень SAIL за SORA 2.5",
         "latency_threshold": "Тестовий поріг L₉₅ додаткової затримки (мс)",
         "run_button": "Розрахувати",
-        "log_loaded": "✅ Лог телеметрії успішно завантажено!",
-        "demo_log": "ℹ️ Використовується демо-лог польоту.",
+        "log_loaded": "✅ Запис телеметрії успішно завантажено!",
+        "demo_log": "ℹ️ Використовується демонстраційний запис польоту.",
         "load_error": "🚨 Файл некоректний. Обов'язкові колонки:",
         "welcome_message": "Введіть умови перевірки й натисніть «Розрахувати».",
         "integral_indicator": "Інтегральний показник $R_{C2}$",
         "readiness_level": "Дослідницький індекс C2",
         "threshold_text": "від порогу (80%)",
-        "verdict_header": "Результат технічних перевірок журналу",
-        "approved": "Технічні перевірки журналу пройдено",
+        "verdict_header": "Результат перевірки даних",
+        "approved": "Дані відповідають критеріям перевірки",
         "rejected": "Виявлено перевищення інженерних меж тесту",
         "availability": "Частка отриманих повідомлень",
         "continuity": "Частка часу поза тривалими перервами",
@@ -108,24 +108,24 @@ TRANSLATIONS = {
         "continuity_target": "Ціль: >99.0%",
         "integrity_target": "Ціль: >99.5%",
         "availability_help": "Кількість унікальних повідомлень відносно очікуваної за заданої частоти.",
-        "continuity_help": "Частка тривалості журналу поза інтервалами, довшими за межу тесту.",
+        "continuity_help": "Частка тривалості запису поза інтервалами, довшими за межу тесту.",
         "integrity_help": "Кількість різних номерів відносно діапазону послідовності одного потоку.",
         "latency_help": "Рівень додаткової затримки для 95 % отриманих повідомлень.",
         "tab_analysis": "Показники та графіки",
         "tab_sensitivity": "Аналіз чутливості",
-        "tab_telemetry": "Журнал і записані координати",
+        "tab_telemetry": "Дані телеметрії та координати",
         "tab_monte_carlo": "🎲 Симуляція Монте-Карло",
         "latency_distribution": "Розподіл затримки після корекції базового зсуву",
         "latency_xlabel": "Затримка (мс)",
         "latency_ylabel": "Кількість пакетів",
         "threshold_annotation": "Поріг тесту ({} мс)",
-        "radar_title": "Показники пакетного журналу",
+        "radar_title": "Показники потоку телеметрії",
         "radar_categories": ["Отримані повідомлення (A)", "Час поза перервами (C)", "Затримка (f_L)", "Повнота (I)"],
         "current_board": "Поточний запис",
         "min_threshold": "Інженерні цілі",
-        "flight_map": "Координати з журналу",
-        "raw_log": "Сирий фрагмент логу телеметрії",
-        "monte_carlo_title": "Дослідницький індекс пакетного журналу R_C2 · 1000 симуляцій",
+        "flight_map": "Координати із запису",
+        "raw_log": "Фрагмент вихідних даних телеметрії",
+        "monte_carlo_title": "Підсумкова оцінка потоку телеметрії (R_C2) · 1000 симуляцій",
         "monte_carlo_xlabel": "R_C2 (%)",
         "monte_carlo_ylabel": "Кількість",
         "probability_text": "P(R_C2 ≥ 80%) = {:.1f}%",
@@ -327,7 +327,7 @@ REQUIREMENT_REGISTER = [
     dict(id="C2-AVA-001", metric_key="availability", type="min", unit="fraction",
          target_val=AVAILABILITY_TARGET, role="gate",
          title=("Отримані повідомлення відносно очікуваних", "Received vs expected messages"),
-         source=("99,3 % — авторський поріг для цього тесту. Рахуємо різні номери повідомлень відносно очікуваної кількості. Оцінка наскрізної доступності послуги за D2.4, Appendix G, PERF.0010 потребує інших даних.",
+         source=("99,3 % – авторський поріг для цього тесту. Рахуємо різні номери повідомлень відносно очікуваної кількості. Оцінка наскрізної доступності послуги за D2.4, Appendix G, PERF.0010 потребує інших даних.",
                  "99.3% is the author's threshold for this test. Distinct message numbers are compared with the expected count. Assessing end-to-end service availability under D2.4 Appendix G, PERF.0010 requires other evidence.")),
     dict(id="C2-CON-001", metric_key="continuity", type="min", unit="fraction",
          target_val=CONTINUITY_TARGET, role="gate",
@@ -345,13 +345,13 @@ REQUIREMENT_REGISTER = [
                  "Author's component floor (R_C2_MIN_THRESHOLD_PCT).")),
     dict(id="C2-IDX-001", metric_key="r_linear", type="min", unit="%",
          target_val=R_C2_THRESHOLD_PCT, role="index",
-         title=("Дослідницький індекс пакетного журналу R_C2", "Packet recording research index R_C2"),
+         title=("Підсумкова оцінка потоку телеметрії (R_C2)", "Packet recording research index R_C2"),
          source=("Авторський орієнтир для порівняння симуляцій.",
                  "Author-defined reference for comparing simulations.")),
     dict(id="C2-INT-001", metric_key="c2_data_completeness", type="min", unit="fraction",
          target_val=COMPLETENESS_TARGET, role="gate",
          title=("Повнота послідовності номерів пакетів", "Packet sequence completeness"),
-         source=("Авторська ціль. Порівнюємо кількість різних номерів із розміром діапазону від першого до останнього для одного підтвердженого потоку. Помилки пакетів (PER) вимірюють окремо.",
+         source=("Авторська ціль. Порівнюємо кількість різних номерів із розміром діапазону від першого до останнього для одного підтвердженого потоку. Частку пакетів із помилками (PER) визначають окремо.",
                  "Author-defined target. Compare distinct sequence numbers with the inclusive sequence range for one confirmed stream. Packet error rate requires a separate measurement.")),
     dict(id="NAV-FIX-001", metric_key="i_gnss", type="min", unit="fraction",
          target_val=0.95, role="context",
@@ -359,8 +359,8 @@ REQUIREMENT_REGISTER = [
          source=("Авторський діагностичний поріг для gnss_fix_type ≥ 3.", "Author's diagnostic threshold for gnss_fix_type ≥ 3.")),
     dict(id="C2-LAT-002", metric_key="l_p95_voice", type="max", unit="ms",
          target_val=400.0, role="context",
-         title=("Максимальна затримка ретрансляції голосу ATC", "Maximum ATC voice relay delay"),
-         source=("CORUS-XUAM-050, Ed. 4: орієнтир лише для голосової ретрансляції ATC. Пакетний CSV не містить вимірювання голосу.",
+         title=("Максимальна затримка ретрансляції голосових повідомлень диспетчера (ATC)", "Maximum ATC voice relay delay"),
+         source=("CORUS-XUAM-050, Ed. 4: орієнтир лише для ретрансляції голосових повідомлень диспетчерської служби (ATC). За даними телеметрії затримку передавання голосу визначити неможливо.",
                  "CORUS-XUAM-050, Ed. 4: reference for ATC voice relay only. The packet CSV contains no voice measurement.")),
 ]
 
@@ -381,7 +381,7 @@ DATA_SANITY_CHECKS = [
     {
         "check_id": "CHK-003",
         "name": "Duration Sufficiency",
-        "desc": "Перевірка достатності тривалості логу (не менше 10 секунд)."
+        "desc": "Перевірка достатності тривалості запису (не менше 10 секунд)."
     },
     {
         "check_id": "CHK-004",
@@ -456,7 +456,7 @@ CORRECTIVE_ACTIONS_LOOKUP = {
         "owner": "Інженер з телекомунікацій / Оператор БАС"
     },
     "continuity": {
-        "issue": "Виявлено тривалі розриви зв'язку (Outages > 2.0 с).",
+        "issue": "Виявлено інтервали між бортовими мітками понад 2 с.",
         "severity": "High (Переривання безперервності передачі телеметрії)",
         "action": "Оптимізувати параметри хендоверу (Handover) між базовими станціями або підключити буферну чергу пакетів.",
         "owner": "Провайдер мережі зв'язку (MNO)"

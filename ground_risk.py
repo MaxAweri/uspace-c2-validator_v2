@@ -165,7 +165,7 @@ def ground_risk_block(panel, active, ua, aircraft):
         st.markdown(tr(
             f"[На кроці 2 SORA]({sora_step_url(2)}) **iGRC (intrinsic Ground Risk Class)** показує початковий ризик для людей на землі, якщо БАС вийде з-під контролю. "
             "Введіть зліва максимальний характерний габарит і максимальну командну повітряну швидкість із документації БАС та вкажіть умови на землі. "
-            "Застосунок автоматично визначить iGRC за таблицею «Intrinsic ground risk class (GRC) determination» і покаже результат праворуч.",
+            "Програма автоматично визначить iGRC за таблицею «Intrinsic ground risk class (GRC) determination» і покаже результат праворуч.",
             f"[At SORA step 2]({sora_step_url(2)}), **iGRC (intrinsic Ground Risk Class)** describes the initial risk to people on the ground if control of the operation is lost. "
             "Enter the maximum characteristic dimension and maximum commanded airspeed from the aircraft documentation, then specify the ground conditions. "
             "The app automatically looks up the iGRC in the ‘Intrinsic ground risk class (GRC) determination’ table and displays the result here.")
@@ -194,7 +194,7 @@ def ground_risk_block(panel, active, ua, aircraft):
                 + f" [EASA · S.4.2.4 · Table 4]({SORA_TABLE_14})")
             st.markdown(tr(
                 "**3. Візьміть найбільшу густоту в межах усієї зони ризику.** Якщо карта показує мешканців у клітинці, поділіть "
-                "їх кількість на площу клітинки в км². Наприклад, 12 людей у клітинці 100 × 100 м — це 12 / 0,01 = 1 200 осіб/км². "
+                "їх кількість на площу клітинки в км². Наприклад, 12 людей у клітинці 100 × 100 м – це 12 / 0,01 = 1 200 осіб/км². "
                 "Якщо для частини зони дані відсутні й максимум невідомий, залиште поле порожнім.",
                 "**3. Take the highest density across the entire footprint.** If the layer reports people per cell, divide the count "
                 "by the cell area in km². For example, 12 people in a 100 × 100 m cell gives 12 / 0.01 = 1,200 people/km². "
@@ -283,7 +283,7 @@ def final_ground_risk(panel, active, ua, initial):
             st.info(("Для обраного заходу вкажіть клас та пункт документованої оцінки. Сам вибір заходу не змінює клас." if ua else "Enter the class and section of the documented assessment. Selecting a measure alone confers no credit."))
         st.header("Кінцевий клас наземного ризику" if ua else "Final ground risk class")
         st.markdown((f"**Кінцевий GRC (Ground Risk Class)** починається з iGRC. [На кроці 3]({sora_step_url(3)}) оператор вирішує, "
-                     "чи враховувати мітигації — заходи, які зменшують ризик для людей на землі. "
+                     "чи враховувати мітигації – заходи, які зменшують ризик для людей на землі. "
                      "Якщо ви не заявляєте зниження, кінцевий GRC дорівнює iGRC. Наприклад, iGRC 4 дає GRC 4."
                      if ua else f"**Final GRC (Ground Risk Class)** starts from the iGRC. [At step 3]({sora_step_url(3)}) the operator decides whether "
                      "to claim credit for mitigations that reduce risk to people on the ground. Without a claimed reduction, "

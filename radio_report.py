@@ -1,3 +1,4 @@
+from report_language import verdict_text
 import json
 
 import numpy as np
@@ -14,18 +15,18 @@ def show_recording_help(ua):
         st.markdown(
             """**Betaflight**
 
-1. У Betaflight App відкрийте **Blackbox**. Виберіть носій, який має ваш польотний контролер: **Flash** — вбудована пам’ять плати, **SD** — карта в контролері. Збережіть налаштування. У режимі **NORMAL** запис починається під час армування; саме підключення USB не створює польотного запису.
+1. У Betaflight App відкрийте **Blackbox**. Виберіть носій, який має ваш польотний контролер: **Flash** – вбудована пам’ять плати, **SD** – карта в контролері. Збережіть налаштування. У режимі **NORMAL** запис починається під час армування; саме підключення USB не створює польотного запису.
 2. Після короткого контрольного сеансу збережіть оригінал із вкладки Blackbox або скопіюйте файл з папки `LOG` карти. Декодуйте один сеанс через **blackbox_decode** з часом у мікросекундах.
-3. Для першого сеансу приклад команди — `blackbox_decode --index 1 --unit-frame-time us flight.bbl`. Підставте назву свого файлу та номер потрібного сеансу. Виберіть основний CSV з `loopIteration` і `time (us)`. Залиште штатні заголовки й додаткові колонки.
+3. Для першого сеансу приклад команди – `blackbox_decode --index 1 --unit-frame-time us flight.bbl`. Підставте назву свого файлу та номер потрібного сеансу. Виберіть основний CSV з `loopIteration` і `time (us)`. Залиште штатні заголовки й додаткові колонки.
 4. До місії перевірте короткий CSV: щонайменше два рядки, час строго зростає. Для приймання команд знайдіть `rxSignalReceived` і `rxFlightChannelsValid` зі значеннями 0 або 1. За відсутності поля висновок про цей стан залишиться відкритим. `loopIteration` рахує цикли контролера; для повноти послідовності радіопакетів потрібен лічильник повідомлень.
 
 [Betaflight · Blackbox](https://betaflight.com/docs/wiki/guides/current/Black-Box-logging-and-usage) · [blackbox_decode](https://github.com/betaflight/blackbox-tools)
 
 **INAV**
 
-1. В INAV Configurator увімкніть функцію **BLACKBOX**, якщо її показує ваша версія. Виберіть носій контролера. Для плати з флешпам’яттю у CLI перевірте `get blackbox_device`; значення для вбудованої пам’яті — `SPIFLASH`, для підтримуваної карти — `SDCARD`. Збережіть вибір.
-2. Зробіть короткий запис, вивантажте його з плати або карти та відкрийте в INAV Blackbox Explorer. Декодуйте один сеанс через **blackbox_decode з проєкту INAV**. У файлі є заголовок з описом полів і кадри різних типів: основні кадри містять час та номер циклу, а кадри S — стани приймача.
-3. Для першого сеансу приклад команди — `blackbox_decode --index 1 --unit-frame-time us flight.bbl`. Підставте назву свого файлу та номер потрібного сеансу. Виберіть основний CSV з `loopIteration` і `time (us)`. Залиште штатні заголовки й додаткові колонки.
+1. В INAV Configurator увімкніть функцію **BLACKBOX**, якщо її показує ваша версія. Виберіть носій контролера. Для плати з флешпам’яттю у CLI перевірте `get blackbox_device`; значення для вбудованої пам’яті – `SPIFLASH`, для підтримуваної карти – `SDCARD`. Збережіть вибір.
+2. Зробіть короткий запис, вивантажте його з плати або карти та відкрийте в INAV Blackbox Explorer. Декодуйте один сеанс через **blackbox_decode з проєкту INAV**. У файлі є заголовок з описом полів і кадри різних типів: основні кадри містять час та номер циклу, а кадри S – стани приймача.
+3. Для першого сеансу приклад команди – `blackbox_decode --index 1 --unit-frame-time us flight.bbl`. Підставте назву свого файлу та номер потрібного сеансу. Виберіть основний CSV з `loopIteration` і `time (us)`. Залиште штатні заголовки й додаткові колонки.
 4. До місії перевірте короткий CSV: щонайменше два рядки, час строго зростає. Для приймання команд знайдіть `rxSignalReceived` і `rxFlightChannelsValid` зі значеннями 0 або 1. За відсутності поля висновок про цей стан залишиться відкритим. `loopIteration` рахує цикли контролера; для повноти послідовності радіопакетів потрібен лічильник повідомлень.
 
 [INAV · Blackbox](https://github.com/iNavFlight/inav/blob/master/docs/Blackbox.md) · [INAV · blackbox_decode](https://github.com/iNavFlight/blackbox-tools)
@@ -75,7 +76,7 @@ def show_recording_help(ua):
 
 **Як зібрати один CSV для валідатора**
 
-1. Виберіть один сеанс, джерело й напрямок «борт → земля». Перевірте на кількох повідомленнях, що протокол дозволяє прочитати номер повідомлення. Бортовий час відправлення візьміть із самого повідомлення або з бортового журналу передавання, де є той самий номер.
+1. Виберіть один сеанс, джерело й напрямок «борт → земля». Перевірте на кількох повідомленнях, що протокол дозволяє прочитати номер повідомлення. Бортовий час відправлення візьміть із самого повідомлення або з бортового запису передавання, де є той самий номер.
 2. Зіставте записи за номером повідомлення в межах цього потоку. Наприклад, якщо борт відправив №42 у 12500 мс, а наземний реєстратор зафіксував саме №42 у 12538 мс за узгодженим годинником, рядок CSV буде `12500,12538,42` під заголовком `timestamp_board_ms,timestamp_server_ms,seq_id`. Це умовний приклад. Збережіть пропуски номерів. Якщо лічильник повторюється, використовуйте однозначну ділянку або врахуйте перехід через його межу. У MAVLink лічильник спільний для різних типів повідомлень одного каналу. [MAVLink · нумерація пакетів](https://mavlink.io/en/guide/packet_loss.html)
 3. Якщо маєте лише Blackbox і звичайний CSV пульта, збіг часу чи значення датчика не ідентифікує пакет. Для такого сеансу залиште затримку невизначеною. Для наступного тесту оберіть режим або реєстратор, який зберігає номери повідомлень і часові мітки на обох кінцях.
 
@@ -212,7 +213,7 @@ def show_weights(weights, ua):
 
 def radio_scope(report, ua):
     n, duration = report["sample_count"], report["duration_s"]
-    return (f"{n} спостережень за {duration:g} с. Можна оцінити час у зареєстрованих станах борту та землі. Для L₉₅ затримки потрібні парні часові мітки повідомлень, для повноти послідовності — їхні номери."
+    return (f"{n} спостережень за {duration:g} с. Можна оцінити час у зареєстрованих станах борту та землі. Для L₉₅ затримки потрібні парні часові мітки повідомлень, для повноти послідовності – їхні номери."
             if ua else f"{n} observations over {duration:g} s. The recorded air and ground states support time-in-state estimates. Delay L₉₅ needs paired message timestamps and sequence completeness needs message numbers.")
 
 
@@ -221,13 +222,13 @@ def sampling_check_text(check, ua):
     unit = "с" if ua else "s"
     bound = f"≤ {limit:g} {unit}" if limit is not None else ("межу не задано" if ua else "limit missing")
     source = ("Межа оператора" if ua else "Operator limit") + " · " + (check["reference"] or ("вкажіть підставу" if ua else "supply the basis"))
-    return f"{check['verdict']} · {check['measured_s']:g} {unit} ({bound}). {source}."
+    return f"{verdict_text(check['verdict'], ua)} · {check['measured_s']:g} {unit} ({bound}). {source}."
 
 
 def show_radio_session(df, report, ua):
     if check := report.get("sampling_check"):
         st.write(("Найдовший інтервал реєстрації станів · " if ua else "Longest status sampling interval · ") + sampling_check_text(check, ua))
-    st.header("Результат за журналом радіолінії" if ua else "Radio recording assessment")
+    st.header("Результат аналізу станів радіолінії" if ua else "Radio recording assessment")
     st.text(report["dataset_name"])
     st.info(radio_scope(report, ua))
     show_weights(report["packet_model"]["weights"].values(), ua)
@@ -244,8 +245,8 @@ def show_radio_session(df, report, ua):
                       "of time both sides reported track. Windows may overlap. The result describes the recorded session."))
             st.metric("Медіанна частка часу track/track" if ua else "Median share of time in track/track",
                       f"{mc['median_pct']:.1f}%")
-            st.caption((f"Початкове число генератора (seed) — {mc['seed']}. Стан у проміжку між записами приймаємо рівним останньому спостереженому."
-                        if ua else f"Random seed — {mc['seed']}. Between samples, the last observed state is held constant."))
+            st.caption((f"Початкове число генератора (seed) – {mc['seed']}. Стан у проміжку між записами приймаємо рівним останньому спостереженому."
+                        if ua else f"Random seed – {mc['seed']}. Between samples, the last observed state is held constant."))
             bins = mc["bin_edges_pct"]
             histogram = pd.Series(mc["window_counts"], index=[f"{a:g}–{b:g}%" for a, b in zip(bins, bins[1:])])
             st.bar_chart(histogram, sort=False, x_label="Частка часу track/track" if ua else "Share of time in track/track",
@@ -265,7 +266,7 @@ def show_radio_session(df, report, ua):
 
 
 def show_observations(df, report, ua):
-    st.write(f"{report['recorder_start']} — {report['recorder_end']}")
+    st.write(f"{report['recorder_start']} – {report['recorder_end']}")
     count, duration, largest_gap = st.columns(3)
     count.metric("Записи" if ua else "Records", report["sample_count"])
     duration.metric("Тривалість запису, с" if ua else "Recording duration, s", report["duration_s"])
@@ -286,12 +287,12 @@ def show_observations(df, report, ua):
         st.bar_chart(chart, x="s", y="%", x_label="Час від початку запису, с" if ua else "Elapsed recorder time (s)",
                      y_label="Час із різними позначками, %" if ua else "Time with different labels (%)")
     st.caption("Кожен інтервал віднесено до стану на його початку. Пауза між записами "
-               "не встановлює тривалість розриву зв’язку."
+               "не встановлює тривалість перерви у зв’язку."
                if ua else "Each interval is attributed to its starting state. A gap in the recording "
                "does not establish a link outage.")
-    st.info("Файл прийнято як журнал станів радіолінії. Таблиця показує спостереження за час запису. "
-            "Для пакетної оцінки потрібні парні мітки часу й номери пакетів, для оцінки в повітрі — "
-            "підтверджені межі польоту (NOT ASSESSABLE)."
+    st.info("Файл прийнято як запис станів радіолінії. Таблиця показує спостереження за час запису. "
+            "Для пакетної оцінки потрібні парні мітки часу й номери пакетів, для оцінки в повітрі – "
+            "підтверджені межі польоту. Даних для оцінювання недостатньо."
             if ua else "File accepted as a radio status log. The table shows observations during the recording. "
             "Packet assessment needs paired timestamps and sequence numbers. Airborne assessment needs "
             "confirmed flight boundaries (NOT ASSESSABLE).")

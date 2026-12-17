@@ -66,7 +66,7 @@ def simulation_caption(mc, ua):
     if len(transitions) == 1:
         j = transitions[0]
         left, right = mc["scenarios"][j-1], mc["scenarios"][j]
-        caption += (f" До {left['delayed']} включно індекс становить {left['score']:g} бала, від {right['delayed']} — {right['score']:g}."
+        caption += (f" До {left['delayed']} включно індекс становить {left['score']:g} бала, від {right['delayed']} – {right['score']:g}."
                     if ua else f" Up to {left['delayed']} delayed messages yield {left['score']:g} points; from {right['delayed']}, the score is {right['score']:g}.")
     return caption
 

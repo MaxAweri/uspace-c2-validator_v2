@@ -1,6 +1,7 @@
 """Field labels, ordering and values shared by the web and PDF mission summaries."""
 
 
+from report_language import verdict_text
 from zone_conditions import zone_rows
 from air_risk import MAP_CLASS, MAP_LABEL, TREE
 
@@ -83,11 +84,11 @@ def report_sections(report, ua):
         ground.append(("Найбільша густота, осіб/км²","Highest density, people/km²",g["density_per_km2"]))
     if g["over_assembly"] is not None:
         ground.append(("Політ над скупченням людей","Flight over assemblies of people",choice(g["over_assembly"],yes_no)))
-    ground.extend([("Карта зони / джерело","Footprint map / source",g["ground_reference"]),("Початковий iGRC","Initial iGRC",g["igrc"]),
+    ground.extend([("Карта зони / джерело","Footprint map / source",g["ground_reference"]),("Початковий клас наземного ризику (iGRC)","Initial iGRC",g["igrc"]),
             ("Підстава кінцевого GRC","Final GRC basis",choice(final["mode"],{"none":("Зниження не заявляю","No reduction claimed"),"documented":("Оцінка за додатком B","Annex B assessment")}))])
     if final["mode"] == "documented":
         ground.extend([("Захід","Measure",final.get("measure")),("Заявлений клас","Reported GRC",final.get("reported")),("Документ і пункт","Evidence reference",final["reference"])])
-    rows.extend(ground+[("Кінцевий GRC","Final GRC",final["final"])])
+    rows.extend(ground+[("Кінцевий клас наземного ризику (GRC)","Final GRC",final["final"])])
     yield "grc", tr("Оцінка наземного ризику","Ground risk assessment"), rows, notes
 
     rows, notes = [], []
@@ -101,13 +102,13 @@ def report_sections(report, ua):
         air.append((*names,choice(value,values)))
     if initial.get("map_reference"):
         air.append(("Джерело карти","Map reference",initial["map_reference"]))
-    air.extend([("Початковий ARC","Initial ARC",initial["initial_arc"]),
+    air.extend([("Початковий клас повітряного ризику (ARC)","Initial ARC",initial["initial_arc"]),
                 ("Підстава залишкового ARC","Residual ARC basis",choice(residual["basis"],{"same":("Залишаю початковий ARC","Retain initial ARC"),"assessment":("Оцінка стратегічних заходів","Strategic assessment"),"map":("Офіційна карта","Official map")}))])
     if residual["basis"] in ("assessment","map"):
         air.extend([("Оцінене обмеження","Assessed restriction",choice(residual.get("measure"),{"time":("За часом","Time"),"volume":("За об’ємом","Volume"),"other":("Інше","Other")})),("Клас із джерела","Reported ARC",residual["reported_class"]),("Документ або шар карти","Document or map layer",residual["reference"])])
-    rows.extend(air+[("Залишковий ARC","Residual ARC",residual["residual_arc"]),
+    rows.extend(air+[("Залишковий клас повітряного ризику (ARC)","Residual ARC",residual["residual_arc"]),
                 ("Режим ділянки","Segment mode",choice(tactical["mode"],{"vlos":("VLOS","VLOS"),"ao":("BVLOS зі спостерігачами","BVLOS with observers"),"bvlos":("BVLOS без спостерігачів","BVLOS without observers"),"mixed":("Різні режими","Mixed modes")})),
-                ("Тактичні заходи","Tactical mitigation",tactical["summary"]),("TMPR","TMPR",tactical["tmpr"]),
+                ("Тактичні заходи","Tactical mitigation",tactical["summary"]),("Вимоги до ефективності тактичних заходів (TMPR)","TMPR",tactical["tmpr"]),
                 ("Процедура / докази","Procedure / evidence",tactical["reference"])])
     yield "air", tr("Повітряний ризик та тактичні заходи","Air risk and tactical mitigations"), rows, notes
 
@@ -135,7 +136,7 @@ def report_sections(report, ua):
         rows.append(("SAIL оператора","Operator SAIL",sora["operator_sail"]))
         if sora.get("override_reason"):
             rows.append(("Підстава вибору оператора","Basis for operator selection",sora["override_reason"]))
-    rows.extend([("SAIL для C2","SAIL used for C2",sora["sail"]),("Строгість OSO №06","OSO #06 robustness",sora["oso06_required_robustness"]),
+    rows.extend([("SAIL для C2","SAIL used for C2",sora["sail"]),("Вимоги до обґрунтування цілі операційної безпеки № 06 (OSO № 06)","OSO #06 robustness",sora["oso06_required_robustness"]),
             ("Метод оцінки","Assessment method",sora["rules_version"]),("Матеріали оцінки SORA","SORA reference",sora["assessment_reference"])])
     rows.extend(sora.get("assurance_refs", []))
     yield "sora", tr("SAIL та вимоги до C2","SAIL and C2 requirements"), rows, notes
@@ -183,7 +184,7 @@ def report_sections(report, ua):
     radio = "states" in report
     inputs = report.get("inputs", {})
     recording = [("Файл","File",report["dataset_name"]),("SHA-256","SHA-256",report["dataset_hash"]),
-                 ("Вид журналу","Log type",tr("Стани радіолінії","Radio states") if radio else tr("Окремі повідомлення телеметрії","Telemetry messages")),
+                 ("Тип вхідних даних","Log type",tr("Стани радіолінії","Radio states") if radio else tr("Окремі повідомлення телеметрії","Telemetry messages")),
                  ("Записів / тривалість, с","Records / duration, s",f"{report['sample_count']} / {report['duration_s']:g}"),
                  ("Охоплення та умови запису","Recording coverage and conditions",rec["conditions"]),
                  ("Джерело або примітка","Recording reference or note",rec["source_or_note"])]
@@ -201,7 +202,7 @@ def report_sections(report, ua):
             recording.append(("Режим GNSS","GNSS mode",inputs["gnss_mode"] if ua else inputs["gnss_mode"].replace(" м)", " m)")))
     recording.append(("Початкове число Монте-Карло","Monte Carlo seed",report["radio_monte_carlo"]["seed"] if radio else inputs["seed"]))
     rows.extend(recording)
-    yield "recording", tr("Журнал та умови перевірки","Recording and test conditions"), rows, notes
+    yield "recording", tr("Вхідні дані та умови перевірки","Recording and test conditions"), rows, notes
 
 
 def criterion_rows(items, ua):
@@ -216,7 +217,7 @@ def criterion_rows(items, ua):
             return f"{value*100 if row['unit']=='fraction' else value:.3f}".rstrip("0").rstrip(".") + (tr(" мс", " ms") if row["unit"]=="ms" else "%")
         role = "" if row["role"]=="gate" else tr(" (довідково)", " (context)")
         rows.append((row["measurement"]+role+" · "+row["source"],formatted(row["value"]),
-                     ("≤ " if row["comparison"]=="max" else "≥ ")+formatted(row["limit"]),row["verdict"]))
+                     ("≤ " if row["comparison"]=="max" else "≥ ")+formatted(row["limit"]),verdict_text(row["verdict"], ua)))
     return rows
 
 

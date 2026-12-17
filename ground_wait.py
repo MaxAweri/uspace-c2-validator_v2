@@ -145,20 +145,20 @@ def wait_summary(item, ua):
         return text.replace(".", ",") if ua else text
 
     peak = number(item["peak_s"])
-    lines = [f"Найдовше очікування оновлення — {peak} с." if ua else f"Longest wait for an update: {peak} s."]
+    lines = [f"Найдовше очікування оновлення – {peak} с." if ua else f"Longest wait for an update: {peak} s."]
     if item["limit_s"] is None:
         lines.append("Для оцінки перевищень виберіть межу очікування." if ua else
                      "Select a waiting-time limit to assess exceedances.")
     else:
         limit, excess, share = (number(item[key]) for key in ("limit_s", "excess_s", "percent"))
         count = item["count"]
-        lines.append(f"Межа — {limit} с. Кількість перевищень — {count}." if ua else
+        lines.append(f"Межа – {limit} с. Кількість перевищень – {count}." if ua else
                      f"Waiting limit: {limit} s. Exceedance count: {count}.")
-        lines.append(f"Сумарно понад межу — {excess} с ({share} % оціненого часу)." if ua else
+        lines.append(f"Сумарно понад межу – {excess} с ({share} % оціненого часу)." if ua else
                      f"Total above the limit: {excess} s ({share}% of assessed time).")
     if item["unknown_s"] > 0:
         unknown = number(item["unknown_s"])
-        lines.append(f"Без оцінки — {unknown} с ділянки." if ua else f"Unassessed time: {unknown} s.")
+        lines.append(f"Без оцінки – {unknown} с ділянки." if ua else f"Unassessed time: {unknown} s.")
     return " ".join(lines)
 
 
@@ -192,7 +192,7 @@ def wait_rows(item, ua):
 
 
 def chart_note(ua):
-    return ("Синя лінія — час від останнього оновлення, пунктир — межа, червоне — перевищення, сіре — невідома частина вікна. Між прийманнями одного сегмента реєстратор вважається активним."
+    return ("Синя лінія – час від останнього оновлення, пунктир – межа, червоне – перевищення, сіре – невідома частина вікна. Між прийманнями одного сегмента реєстратор вважається активним."
             if ua else "Blue shows elapsed time since the last update, dashed line the limit, red the excess and grey unknown coverage. The recorder is assumed active between receptions in each segment.")
 
 
@@ -251,6 +251,6 @@ def wait_settings(panel, zone, digest, ua, has_ids, phase=None):
             offset=st.number_input(tr("Момент першої бортової мітки відносно першого приймання, с",
                                       "Time of first onboard timestamp relative to first reception (s)"),value=None,format="%.6f",key=prefix+"offset")
             window=[phase[k]+offset if offset is not None else None for k in ("phase_start","phase_end")]
-        st.caption(tr("За межі 1 с пауза 4 с дає 3 с перевищення. Для відомих розривів роботи реєстратора вкажіть у CSV різні ground_segment_id.",
+        st.caption(tr("За межі 1 с пауза 4 с дає 3 с перевищення. Для відомих перерв у роботі реєстратора вкажіть у CSV різні ground_segment_id.",
                       "At a 1 s limit a 4 s gap contributes 3 s over limit. Mark known recorder interruptions with different ground_segment_id values in the CSV."))
     return dict(limit_s=limit,basis=basis,mode=mode,window=window,fresh=fresh)

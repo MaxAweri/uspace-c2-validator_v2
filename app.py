@@ -1,3 +1,4 @@
+from report_language import glossary, typography, verdict_text
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -122,7 +123,7 @@ active, panels = sidebar_blocks(ua)
 file_panel = panels["file"]
 file_panel.file_uploader("Відкрити параметри · JSON" if ua else "Open parameters · JSON",
                          type=["json"], key=upload_key, on_change=import_mission, args=(upload_key,),
-                         help="Замінює параметри форми. Журнал CSV завантажується окремо." if ua else
+                         help="Замінює параметри форми. Файл CSV завантажується окремо." if ua else
                               "Replaces the form inputs. Upload the CSV recording separately.")
 def toggle_json_format():
     st.session_state.block_file = True
@@ -148,7 +149,7 @@ def show_summary_table(title, rows, band=None):
     def cell(value):
         if value is None or value == "":
             value = "Поки невідомо" if ua else "Unknown"
-        return escape(str(value).replace("—", "-").replace("–", "-"))
+        return escape(typography(value))
 
     html_rows = []
     for label, value in rows:
@@ -192,7 +193,7 @@ def show_mission_report(report, packet_results=None):
             states = radio_state_rows(report, ua)
             st.table(pd.DataFrame(states[1:], columns=states[0]), hide_index=True)
         else:
-            for primary, uk, en in ((True, "Основні перевірки журналу", "Primary recording checks"),
+            for primary, uk, en in ((True, "Результати перевірки даних", "Primary recording checks"),
                                     (False, "Довідкові показники", "Supplementary indicators")):
                 items = [r for r in report.get("requirements", []) if (r["role"] == "gate") == primary]
                 if items:
@@ -208,6 +209,16 @@ def show_mission_report(report, packet_results=None):
     for title, rows in groups[1:]:
         show_summary_table(title, rows)
     show_summary_table("Висновок для оператора" if ua else "Conclusion for the operator", groups[0][1])
+    if ua:
+        fields = list(report_sections(report, ua))
+        labels = ["C2", *[title for _, title, _, _ in fields]]
+        labels += [f"{label} {value}" for _, _, rows, _ in fields for label, _, value in rows]
+        labels += [f"{label} {value}" for _, rows in groups for label, value in rows]
+        if report.get("excess_delay_events"):
+            labels.append("L₉₅ L₉₉ P05 R_C2 f_L CHK")
+            labels.extend(str(row.get("source", "")) for row in report.get("requirements", []))
+        with st.expander("Позначення та скорочення"):
+            show_summary_table("Пояснення до звіту", glossary(" ".join(labels)))
     with panels["report"]:
         pdf_download(report, ua, packet_results)
 
@@ -246,14 +257,14 @@ elif active == "mission":
                        [(uk if ua else en, value) for uk, en, value in route_rows(planned_mission, ua)])
 elif active == "equipment":
     st.header("Запланована комплектація" if ua else "Planned equipment")
-    st.write("Оберіть модель зліва і звірте радіомодуль, пульт та антени зі своїм комплектом. Для оцінки приймаємо, що журнал записано саме на цій комплектації."
+    st.write("Оберіть модель зліва і звірте радіомодуль, пульт та антени зі своїм комплектом. Для оцінки приймаємо, що дані отримано саме для цієї комплектації."
              if ua else "Choose the aircraft and check the radio, controller and antennas against your equipment. The assessment assumes the recording was made with this configuration.")
     st.caption("Спочатку виберіть модель, потім фактичний комплект. Наприклад, один RC Plus або два RC Plus у режимі Dual Operator для FlyCart 30. Якщо комплект відрізняється, оберіть «Інша комплектація» та введіть обладнання вручну." if ua else "Select the model and its installed configuration. FlyCart 30 examples include one RC Plus or two in Dual Operator mode. Select Other configuration to enter your own equipment.")
     show_summary_table("2. " + EQUIPMENT_TITLE[0 if ua else 1],
                        [(uk if ua else en, value) for uk, en, value in equipment_rows(planned_mission, ua)])
 elif active == "analysis":
     st.header(analysis_label)
-    st.write("Виберіть умови перевірки та натисніть «Розрахувати». Тут з’являться вимірювання і висновки для вибраного журналу."
+    st.write("Виберіть умови перевірки та натисніть «Розрахувати». Тут з’являться вимірювання і висновки для вибраного запису."
              if ua else "Select the test conditions and click Calculate. Measurements and findings for the selected recording appear here.")
 elif active == "report":
     st.header("Звіт місії" if ua else "Mission report")
@@ -308,7 +319,7 @@ def select_log_sail():
     if value != "auto":
         st.session_state.operation_sail = None if value == "unknown" else value
 
-panels["analysis"].selectbox("Рівень SAIL для оцінки журналу" if ua else "SAIL for recording assessment",
+panels["analysis"].selectbox("Рівень SAIL для оцінювання даних" if ua else "SAIL for recording assessment",
                              risk_options, format_func=risk_options.get, key="log_sail_choice", on_change=select_log_sail)
 if sora["sail"]:
     panels["analysis"].caption(f"SAIL {sora['sail']} · OSO №06 · {sora['oso06_required_robustness']}")
@@ -327,31 +338,31 @@ if trial_rows:
         show_summary_table("План та охоплення випробування" if ua else "Trial plan and coverage",
                            [(uk if ua else en, value) for uk, en, value in trial_rows])
 if active == "recording":
-    st.header("Журнал для перевірки" if ua else "Recording to check")
+    st.header("Вхідні дані для перевірки" if ua else "Recording to check")
     if st.session_state.get("show_csv_format"):
         guide = st.container(border=True, key="csv_format_guide")
         guide.subheader(csv_format_label)
         guide.markdown("""
-        | Вид журналу | Що містить один рядок | Обов’язкові колонки |
+        | Тип вхідних даних | Що реєструє обладнання | Обов’язкові колонки |
         |---|---|---|
-        | Стани радіолінії | Спостереження за станом зв’язку у певний момент | `time` — час, `airLinkStatus` — стан на борту, `groundLinkStatus` — стан на землі |
+        | Стани радіолінії | Спостереження за станом зв’язку у певний момент | `time` – час, `airLinkStatus` – стан на борту, `groundLinkStatus` – стан на землі |
         | Наземні приймання | Одне отримане повідомлення одного потоку | `timestamp_server_ms` у мс; необов’язкові `seq_id` і `ground_segment_id` |
-        | Окремі повідомлення телеметрії | Одне отримане повідомлення | `seq_id` — номер повідомлення, `timestamp_board_ms` — час на борту в мс, `timestamp_server_ms` — час отримання в мс |
-        | Blackbox (Betaflight / INAV) | Стан приймача на борту | `loopIteration`, `time (us)`; для оцінки приймання — `rxSignalReceived`, `rxFlightChannelsValid` |
+        | Окремі повідомлення телеметрії | Одне отримане повідомлення | `seq_id` – номер повідомлення, `timestamp_board_ms` – час на борту в мс, `timestamp_server_ms` – час отримання в мс |
+        | Blackbox (Betaflight / INAV) | Стан приймача на борту | `loopIteration`, `time (us)`; для оцінки приймання – `rxSignalReceived`, `rxFlightChannelsValid` |
 
         Завантажуйте CSV одного сеансу. Для Betaflight та INAV підходить основний CSV з blackbox_decode у мікросекундах. Для ArduPilot і Mission Planner збережіть оригінали .BIN та .tlog; для пакетного аналізу підготуйте CSV окремих повідомлень за таблицею. Приклади штатних заголовків і команди експорту наведено у «Як підготувати дані для перевірки?».
 
         Формати використовують кодування **UTF-8** і **кому** як роздільник.
 
-        Для журналу станів потрібні принаймні два спостереження з послідовно зростаючими мітками часу та заповненими станами борту й землі.
+        Для запису станів потрібні принаймні два спостереження з послідовно зростаючими мітками часу та заповненими станами борту й землі.
 
-        Для журналу повідомлень застосунок перевіряє, чи запис триває щонайменше 10 секунд і чи є дублікати `seq_id`. Додаткові колонки для координат, висоти та навігації — `lat`, `lon`, `alt_m`, `gnss_fix_type`.
+        Для потоку повідомлень програма перевіряє, чи запис триває щонайменше 10 секунд і чи є дублікати `seq_id`. Додаткові колонки для координат, висоти та навігації – `lat`, `lon`, `alt_m`, `gnss_fix_type`.
         """ if ua else """
         | Log type | What one row represents | Required columns |
         |---|---|---|
-        | Radio states | One observation of the link | `time` — observation time, `airLinkStatus` — airborne radio state, `groundLinkStatus` — ground radio state |
+        | Radio states | One observation of the link | `time` – observation time, `airLinkStatus` – airborne radio state, `groundLinkStatus` – ground radio state |
         | Ground receptions | One received message of one stream | `timestamp_server_ms` in ms; optional `seq_id` and `ground_segment_id` |
-        | Individual telemetry messages | One received message | `seq_id` — message number, `timestamp_board_ms` — onboard time in ms, `timestamp_server_ms` — reception time in ms |
+        | Individual telemetry messages | One received message | `seq_id` – message number, `timestamp_board_ms` – onboard time in ms, `timestamp_server_ms` – reception time in ms |
         | Blackbox (Betaflight / INAV) | Onboard receiver observation | loopIteration, time (us); for reception analysis include rxSignalReceived and rxFlightChannelsValid |
 
         Upload one session per CSV. For Betaflight and INAV use the main blackbox_decode CSV in microseconds. For ArduPilot and Mission Planner retain the .BIN and .tlog originals; for packet analysis prepare the individual-message CSV listed above. See “How do I collect the missing evidence?” for native headers and export commands.
@@ -363,9 +374,9 @@ if active == "recording":
         For message logs, the app checks for a duration of at least 10 seconds and for duplicate `seq_id` values. Optional position and navigation columns are `lat`, `lon`, `alt_m`, and `gnss_fix_type`.
         """)
     recording_slot = st.empty()
-    st.caption("Підійде CSV Blackbox (Betaflight / INAV), журнал станів радіолінії або журнал окремих повідомлень телеметрії. Застосунок сам розпізнає формат."
+    st.caption("Підійде CSV Blackbox (Betaflight / INAV), запис станів радіолінії або запис окремих повідомлень телеметрії. Програма автоматично визначає формат даних."
                if ua else "Upload a Blackbox (Betaflight / INAV) CSV, a radio status log or a log of individual telemetry messages. The app detects the format automatically.")
-    st.write("Для питання «коли змінювався стан зв’язку?» виберіть журнал станів радіолінії. Для перевірки інтервалів, затримки та пропусків потрібен журнал окремих повідомлень." if ua else "Use a radio status log to review state changes. Use a message log to examine intervals, latency and sequence gaps.")
+    st.write("Щоб визначити, коли змінювався стан зв’язку, виберіть запис станів радіолінії. Для перевірки інтервалів, затримки та пропусків потрібен запис окремих повідомлень." if ua else "Use a radio status log to review state changes. Use a message log to examine intervals, latency and sequence gaps.")
     if str(planned_mission["equipment"]["aircraft"]).startswith("DJI"):
         st.caption("Для DJI перевірте колонки експорту вашої системи. Для затримки потрібні парні часові мітки того самого повідомлення на борту й у приймача. Відеозапис пульта може підтвердити появу попередження. Нижче наведені окремі приклади підготовки даних для інших систем." if ua else "For DJI check your export columns. Latency requires matching timestamps for the same message at sender and receiver. A controller recording can document an alert. Preparation examples below cover other systems.")
 # -----------------------------------------------------------------------------
@@ -418,7 +429,7 @@ if uploaded_file is None:
                               "retry": "Файл не отримано. Повторіть завантаження. Якщо бачите 403, збережіть JSON місії і відкрийте нову сесію." if ua else "File not received. Retry the upload. For a repeated 403, save the mission JSON and open a fresh session."}, key="csv_feedback")
         show_recording_help(ua)
     elif active == "analysis":
-        st.info("Спочатку відкрийте блок «Журнал зв’язку» та додайте CSV." if ua else
+        st.info("Спочатку відкрийте блок «Дані зв’язку» та додайте CSV." if ua else
                 "Open the Link recording block and add a CSV first.")
     finish_page()
 
@@ -462,7 +473,7 @@ if not (set(config.REQUIRED_COLUMNS).issubset(df.columns) or {"time", *STATUS_CO
         finish_page()
     show_active_risk_table({})
     if active == "recording":
-        st.success("Журнал Blackbox (Betaflight / INAV) завантажено." if ua else "Blackbox (Betaflight / INAV) recording loaded.")
+        st.success("Файл Blackbox (Betaflight / INAV) завантажено." if ua else "Blackbox (Betaflight / INAV) recording loaded.")
         st.caption(dataset_name)
         if reconstructed:
             st.caption("Походження · реконструкція бортового запису." if ua else "Origin · reconstructed onboard recording.")
@@ -482,7 +493,7 @@ if not (set(config.REQUIRED_COLUMNS).issubset(df.columns) or {"time", *STATUS_CO
                 show_assessment_overview(report)
                 show_summary_table("Бортовий приймач" if ua else "Onboard receiver", observations)
     elif active in ("analysis", "report"):
-        st.info("Натисніть «Розрахувати» в блоці перевірки журналу." if ua else
+        st.info("Натисніть «Розрахувати» у блоці «Аналіз даних зв’язку»." if ua else
                 "Select Calculate in the recording analysis block.")
     finish_page()
 ground_only = ("timestamp_server_ms" in df and "timestamp_board_ms" not in df
@@ -562,7 +573,7 @@ errors, warnings = validate_telemetry_log(df) if not is_radio else ([], [])
 
 if errors:
     if active in ("recording", "analysis"):
-        st.error(('Помилки в журналі телеметрії' if ua else 'Telemetry recording errors'))
+        st.error(('Помилки у записі телеметрії' if ua else 'Telemetry recording errors'))
         for error in errors:
             st.error(f"• {error}")
 
@@ -570,10 +581,10 @@ if errors:
     finish_page()
 
 if active == "recording":
-    st.success("Журнал завантажився успішно." if ua else "Recording uploaded successfully.")
+    st.success("Файл даних завантажено." if ua else "Recording uploaded successfully.")
 
 if warnings and active in ("recording", "analysis"):
-    st.warning(('Зауваження до журналу' if ua else 'Recording warnings'))
+    st.warning(('Зауваження до даних' if ua else 'Recording warnings'))
     for warning in warnings:
         st.warning(f"• {warning}")
 
@@ -603,14 +614,14 @@ show_active_risk_table(evidence_context["recording"])
 if active == "sora" and st.session_state.get("mission_requirements_panel"):
     show_requirement_evidence(planned_mission["sora"], ua)
 if is_synthetic and active in ("recording", "analysis"):
-    st.info("Це синтетичний журнал для перевірки застосунку. Випробування обладнання місії потребує окремого запису."
+    st.info("Це синтетичний набір даних для перевірки програми. Випробування обладнання місії потребує окремого запису."
             if ua else "This synthetic recording tests the application. Equipment testing for the mission requires a separate recording.")
 
 if active == "recording":
     log_type = (("Стани радіолінії", "Radio states") if is_radio else
                 ("Окремі повідомлення телеметрії", "Individual telemetry messages"))
     st.subheader(log_type[0 if ua else 1])
-    show_summary_table("Журнал" if ua else "Recording", [
+    show_summary_table("Вхідні дані" if ua else "Recording", [
         ("Файл" if ua else "File", dataset_name), ("SHA-256", dataset_hash),
         ("Записів" if ua else "Records", len(df)),
         ("Охоплення та умови запису" if ua else "Recording coverage and conditions", evidence_context["recording"]["conditions"]),
@@ -732,7 +743,7 @@ def compute_metrics(df, l_threshold_ms, f_up, gnss_mode, gap_limit_s=config.MIN_
     sanity_results.append({
         "id": "CHK-003", "name": "Duration Sufficiency",
         "passed": dur_passed,
-        "details": f"Тривалість {duration_s:.1f}s (≥ 10s)" if dur_passed else f"Занадто короткий лог ({duration_s:.1f}s < 10s)"
+        "details": f"Тривалість {duration_s:.1f}s (≥ 10s)" if dur_passed else f"Надто короткий запис ({duration_s:.1f}s < 10s)"
     })
 
     # CHK-004: Zero/Negative Delay + Clock Drift Diagnostic
@@ -777,7 +788,7 @@ def compute_metrics(df, l_threshold_ms, f_up, gnss_mode, gap_limit_s=config.MIN_
     # Model 3: Minimum Criterion (Weakest Link)
     r_min = min(availability, continuity, f_L, c2_data_completeness)
 
-        # 9. Final R_C2 Calculation (weighted arithmetic mean — aggregate index)
+        # 9. Final R_C2 Calculation (weighted arithmetic mean – aggregate index)
     R_C2 = w_A * availability + w_C * continuity + w_L * f_L + w_I * c2_data_completeness
     R_C2_pct = R_C2 * 100.0
         # 9b. R_C2_min (RLP-strict, min-consensus verdict)
@@ -856,15 +867,15 @@ def packet_setting(panel, label, key, default, options, minimum, ua, maximum=Non
     selector = f"pick_{epoch}_{key}"
     manual = f"manual_{epoch}_{key}"
     current = st.session_state.get(key, default)
-    if selector not in st.session_state:
-        st.session_state[selector] = current if current in options else "manual"
+    choices = [*options, "manual"]
+    initial = options.index(current) if current in options else len(options)
 
     def display(value):
         if value == "manual":
             return "Інше значення…" if ua else "Other value…"
         return f"{value:g}"
 
-    choice = panel.selectbox(label, [*options, "manual"], key=selector, format_func=display)
+    choice = panel.selectbox(label, choices, index=initial, key=selector, format_func=display)
     if choice == "manual":
         current = panel.number_input(label, min_value=minimum, max_value=maximum,
                                      value=current, key=manual)
@@ -878,7 +889,7 @@ active_profile = None
 recording_gap_s = None
 l_threshold_ms = f_up = gnss_mode = None
 if is_radio and active == "analysis":
-    st.info("Для журналу станів профіль не потрібен. Розрахунок використовує час і стани борту та землі."
+    st.info("Для запису станів профіль не потрібен. Розрахунок використовує час і стани борту та землі."
             if ua else "Radio status logs use the recorded times and air and ground states. No test profile is needed.")
 elif not is_radio:
     profiles = {**config.SCENARIO_PRESETS, **config.NETWORK_PRESETS}
@@ -937,15 +948,15 @@ elif not is_radio:
     if active == "recording" and stream_panel.open:
         recording_details = recording_slot.container(border=True)
         recording_details.subheader("Потік повідомлень" if ua else "Message stream")
-        recording_details.write("Вкажіть один потік, наприклад тестову телеметрію. Джерело частоти — налаштування передавача або опис тесту. Оберіть послідовну нумерацію, якщо лічильник належить саме цьому потоку." if ua else "Identify one stream, e.g. synthetic telemetry. Cite the transmitter settings or test design for its expected rate. Select single-stream numbering if this stream owns its counter.")
+        recording_details.write("Вкажіть один потік, наприклад тестову телеметрію. Джерело частоти – налаштування передавача або опис тесту. Оберіть послідовну нумерацію, якщо лічильник належить саме цьому потоку." if ua else "Identify one stream, e.g. synthetic telemetry. Cite the transmitter settings or test design for its expected rate. Select single-stream numbering if this stream owns its counter.")
         recording_details.write(rate_context)
         times = pd.to_numeric(df["timestamp_board_ms"], errors="coerce")
         if len(times) > 1 and times.notna().all() and times.diff().iloc[1:].gt(0).all():
             observed = (len(times) - 1) * 1000 / (times.iloc[-1] - times.iloc[0])
             recording_details.metric("Виміряна частота записаних повідомлень за бортовим часом" if ua else "Observed recorded message rate by onboard time", f"{observed:.2f} Hz")
-        recording_details.caption("Числову очікувану частоту або профіль можна змінити у блоці перевірки зв’язку." if ua else "Edit the numeric expected rate or profile in the link check block.")
+        recording_details.caption("Очікувану частоту або профіль можна змінити у блоці «Аналіз даних зв’язку»." if ua else "Edit the numeric expected rate or profile in the link check block.")
     if active == "analysis":
-        st.subheader("За якими умовами перевірити журнал?" if ua else "Which conditions should this log be tested against?")
+        st.subheader("За якими критеріями перевірити дані?" if ua else "Which conditions should this log be tested against?")
         st.write("Профіль у лівій панелі задає умови технічного тесту. "
                  "Числа з готових профілів є авторськими припущеннями."
                  if ua else "The profile in the left panel sets the technical test conditions. "
@@ -954,7 +965,7 @@ elif not is_radio:
         st.caption(profile_labels[active_profile])
         delay.metric(delay_label, f"{l_threshold_ms:g}")
         rate.metric(rate_label, f"{f_up:g}")
-        delay.caption("Перевищення порога після корекції базового зсуву дає FAIL за затримкою."
+        delay.caption("Перевищення порога після корекції базового зсуву означає, що критерій затримки не виконано."
                       if ua else "A baseline-corrected L₉₅ above this limit fails the delay check.")
         rate.write(rate_context)
         rate.caption((f"За 10 секунд очікуємо близько {10 * f_up:g} повідомлень. За частотою обчислюємо частку отриманих."
@@ -1025,7 +1036,7 @@ run_inputs = {
 }
 
 pilot_question = ("Окрема перевірка · час до попередження на пульті" if ua else "Specific check · time to controller alert")
-pilot_evidence = ("Журнал показує стани радіолінії." if is_radio else "Журнал дає змогу перевірити надходження повідомлень.") if ua else (
+pilot_evidence = ("У файлі зафіксовано стани радіолінії." if is_radio else "За мітками часу можна перевірити, коли надходили повідомлення.") if ua else (
     "The recording shows radio link states." if is_radio else "The recording can be used to check message reception.")
 pilot_next = ("Звірте потрібний час із вимогою місії. Для перевірки часу до попередження зіставте момент події та момент індикації на пульті за узгодженою шкалою часу."
               if ua else "Check the time required by the mission. Compare the event and controller alert times on a common time base.")
@@ -1114,7 +1125,7 @@ if results is not None and not is_radio:
             review_notes = st.text_area(('Коментарі та умови перевірки' if ua else 'Review notes and conditions'), key="review_notes")
         st.markdown(('**Перевірки рецензента**' if ua else '**Reviewer checks**'))
         st.checkbox(('Звірено джерела та застосовність до операції' if ua else 'Sources and applicability to the operation reviewed'), key="review_norms")
-        st.checkbox(('Звірено часовий інтервал і хеш SHA-256 журналу' if ua else 'Recording interval and SHA-256 digest checked'), key="review_window")
+        st.checkbox(('Звірено часовий інтервал і контрольну суму файла (SHA-256)' if ua else 'Recording interval and SHA-256 digest checked'), key="review_window")
         st.checkbox(('Перевірено початкове число симуляції Монте-Карло' if ua else 'Monte Carlo random seed checked'), key="review_seed")
 
 def offer_mission_pdf(report, packet_results=None):
@@ -1226,9 +1237,9 @@ for req in config.REQUIREMENT_REGISTER:
         source += (" Метод: від різниці часу приймання та борту віднімаємо 5-й перцентиль цих різниць у записі, застосовуємо нижню межу 1 мс і визначаємо L₉₅." if ua else
                    " Method: subtract the recording’s fifth percentile of receive-minus-onboard time from each difference, floor at 1 ms, then calculate L₉₅.")
     elif key == "availability":
-        measure += f" ({results['unique_count']}/{results['expected_count']}, {f_up:g} Hz)"
+        measure += f" ({results['unique_count']}/{results['expected_count']}, {f_up:g} {'Гц' if ua else 'Hz'})"
     elif key == "continuity":
-        measure += f" (Δt > {recording_gap_s:g} s)"
+        measure += f" (Δt > {recording_gap_s:g} {'с' if ua else 's'})"
         if inputs["recording_gap_reference"]:
             source += (" Підставу межі інтервалу вказав оператор · " if ua else " Interval threshold basis supplied by the operator · ") + inputs["recording_gap_reference"]
     if value is None or pd.isna(value):
@@ -1258,7 +1269,7 @@ def display_value(row, field):
 def comparison_text(row):
     operator = "≤" if row["comparison"] == "max" else "≥"
     threshold = "поріг" if ua else "limit"
-    return f"{row['measurement']} — **{display_value(row, 'value')}** ({threshold} {operator} {display_value(row, 'limit')})"
+    return f"{row['measurement']} – **{display_value(row, 'value')}** ({threshold} {operator} {display_value(row, 'limit')})"
 
 
 gates = [row for row in requirement_results if row["role"] == "gate"]
@@ -1280,10 +1291,10 @@ recording_summary = [f"{dataset_name} · {results['sample_count']} " +
 # Use the same assessed rows for screen, PDF and JSON, including quality gates.
 for row in gates:
     if row["id"] == "C2-LAT-001" or row["verdict"] == "FAIL":
-        detail = row["verdict"] + " · " + comparison_text(row).replace("**", "")
+        detail = verdict_text(row["verdict"], ua) + " · " + comparison_text(row).replace("**", "")
         if row["id"] == "C2-LAT-001" and row["verdict"] == "FAIL":
             excess = row["value"] - row["limit"]
-            detail += (f". Перевищення — {excess:g} мс." if ua else f". Exceeds the limit by {excess:g} ms.")
+            detail += (f". Перевищення – {excess:g} мс." if ua else f". Exceeds the limit by {excess:g} ms.")
             if all(g["verdict"] == "PASS" for g in gates if g["id"] != row["id"]):
                 detail += (" Інші три перевірки пройдено." if ua else " The other three checks passed.")
         recording_summary.append(detail + " · " + row["source"])
@@ -1345,7 +1356,7 @@ if phase_windows is not None:
 wait_result = ground_wait(df, wait_config, ua)
 show_wait(wait_result, ua)
 st.write(reception_summary)
-st.caption("За часом приймання у журналі. Показник описує інтервал між двома записаними надходженнями." if ua else
+st.caption("Тривалість паузи визначено за часом приймання двох послідовних повідомлень на наземній станції." if ua else
            "Measured on the receiver clock between two recorded arrivals.")
 missing_run = None
 seq_ids = df["seq_id"]
@@ -1370,9 +1381,9 @@ if gap:
     st.write(gap_summary)
 with st.expander("Підстави підсумкового висновку" if ua else "Overall decision criteria"):
     for row in gates:
-        st.markdown(f"**{row['verdict']}** · {comparison_text(row)}")
+        st.markdown(f"**{verdict_text(row['verdict'], ua)}** · {comparison_text(row)}")
         st.caption(row["source"])
-st.caption("Висновок стосується завантаженого журналу за вибраних параметрів."
+st.caption("Висновок стосується завантаженого файла за вибраних параметрів."
            if ua else "This decision applies to the uploaded log and the selected settings.")
 show_evidence_gaps(evidence_context, ua)
 st.markdown("---")
@@ -1384,7 +1395,7 @@ overview_columns = st.columns(len(overview) + 1)
 for col, row in zip(overview_columns, overview):
     col.metric(row["measurement"], display_value(row, "value"), help=row["source"])
 overview_columns[-1].metric("GNSS · " + (inputs["gnss_mode"] if ua else inputs["gnss_mode"].replace(" м)", " m)")) if inputs["gnss_mode"] else "GNSS",
-                            f"{f_gnss * 100:.1f} %" if "gnss_fix_type" in df else "—")
+                            f"{f_gnss * 100:.1f} %" if "gnss_fix_type" in df else "–")
 st.markdown("---")
 
 # -----------------------------------------------------------------------------
@@ -1486,7 +1497,7 @@ with tab_monte_carlo:
     st.subheader(t["monte_carlo_title"])
     mc = None
     if blocking or not sequence_known:
-        st.info("Для розподілу підтвердьте нумерацію одного потоку й усуньте помилки перевірки журналу."
+        st.info("Для розподілу підтвердьте нумерацію одного потоку й усуньте помилки у вхідних даних."
                 if ua else "Confirm single-stream numbering and resolve blocking recording checks to simulate scores.")
     else:
         if "packet_mc" not in results:
@@ -1535,9 +1546,9 @@ with tab_matrix:
     # ---------------------------------------------------------------------
     # БЛОК 1: EVIDENCE METADATA & DATA SANITY REPORT
     # ---------------------------------------------------------------------
-    st.subheader(('1. Журнал та якість даних' if ua else '1. Recording and data quality'))
+    st.subheader(('1. Якість вхідних даних' if ua else '1. Recording and data quality'))
     m_col1, m_col2, m_col3 = st.columns(3)
-    m_col1.metric("Хеш журналу (SHA-256)" if ua else "Recording hash (SHA-256)", res.get("dataset_hash", "N/A"))
+    m_col1.metric("Контрольна сума файла (SHA-256)" if ua else "Recording hash (SHA-256)", res.get("dataset_hash", "N/A"))
     m_col2.metric(('Кількість повідомлень' if ua else 'Message count'), f"{res.get('sample_count', 0):,}")
     m_col3.metric(('Тривалість запису' if ua else 'Recording duration'), f"{res.get('duration_s', 0.0):.1f} " + ('с' if ua else 's'))
     
@@ -1563,16 +1574,16 @@ with tab_matrix:
     st.table(pd.DataFrame([{
         "ID": c["id"], ("Умова" if ua else "Check"): c["measurement"],
         ("Значення" if ua else "Value"): f"{c['value']:.3f}".rstrip("0").rstrip(".") + (" %" if c["unit"] == "%" else ""),
-        ("Статус" if ua else "Status"): "PASS" if c["passed"] else "FAIL"
+        ("Статус" if ua else "Status"): verdict_text("PASS" if c["passed"] else "FAIL", ua)
     } for c in quality]))
 
     st.subheader("2. Критерії оцінювання" if ua else "2. Screening criteria")
     st.caption(scope)
     def show_criterion(row):
-        st.markdown(f"**{row['verdict']}** · {comparison_text(row)}")
+        st.markdown(f"**{verdict_text(row['verdict'], ua)}** · {comparison_text(row)}")
         st.caption(f"{row['id']} · {row['source']}")
 
-    st.markdown("**Основні перевірки пакетного журналу**" if ua else "**Core packet recording checks**")
+    st.markdown("**Перевірка показників потоку телеметрії**" if ua else "**Core packet recording checks**")
     for row in gates:
         show_criterion(row)
 
@@ -1639,7 +1650,7 @@ with tab_matrix:
             st.write(comparison_text(criterion))
             st.caption(follow_up[criterion["id"]][lang_idx])
     else:
-        st.success("У цьому журналі чотири показники пройшли технічну перевірку." if ua else "All four indicators passed the technical checks for this recording.")
+        st.success("У цьому записі чотири показники пройшли технічну перевірку." if ua else "All four indicators passed the technical checks for this recording.")
         
     st.markdown("---")
     
@@ -1722,7 +1733,7 @@ with tab_matrix:
 
 with tab_docs:
     st.header("Джерела та межі перевірки" if ua else "Sources and scope")
-    st.write("Пресет задає умови технічного порівняння журналу. Для оцінки OSO №06 звірте матеріали "
+    st.write("Вибраний профіль визначає межі, з якими програма порівнює обчислені показники. Для оцінки OSO №06 звірте матеріали "
              "оператора й розробника для SAIL вашої операції."
              if ua else "A preset sets the technical comparison conditions for the recording. Review the operator "
              "and designer evidence for your operation’s SAIL when assessing OSO #06.")

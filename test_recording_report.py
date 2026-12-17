@@ -75,6 +75,25 @@ class TestRecordingReport(TestCase):
             self.assertIn("< 500 ms · " + strict, values["Document limit"])
             self.assertIn("≤ 500 ms · " + inclusive, values["Operator comparison limit"])
 
+    def test_ground_wait_example_settings_and_glossary(self):
+        folder = ROOT / "examples/reviewer"
+        csv = folder / "ground_wait_buffered.csv"
+        card = (folder / "ground_wait_mission.json").read_bytes()
+        fields = json.loads(card)["fields"]
+        self.assertEqual(fields["custom_delay_ms"], 1000)
+        self.assertEqual(fields["custom_rate_hz"], 2.5)
+        output = analyse(csv.name, csv.read_bytes(), card)
+        report = output["report"]
+        self.assertEqual(report["inputs"]["l_threshold_ms"], fields["custom_delay_ms"])
+        self.assertEqual(report["excess_delay_events"]["count"], 7)
+        self.assertEqual(report["max_reception_gap_s"], 4)
+        pages = PdfReader(BytesIO(output["pdf"])).pages
+        terms = pages[-1].extract_text()
+        self.assertIn("Позначення та скорочення", terms)
+        self.assertIn("L₉₉", terms)
+        self.assertNotIn("TMZ", terms)
+        self.assertIn("Усі критерії виконано", pages[0].extract_text())
+
     def test_reviewer_examples(self):
         for case, verdict, observed in (
             ("01_delivery", "У межах за мітками", "4 / 4"),
@@ -91,11 +110,16 @@ class TestRecordingReport(TestCase):
                 self.assertIn("Перевірка телеметрії", stream)
                 self.assertIn("20 мс", stream)
                 self.assertIn("750 мс", stream)
-                self.assertIn("PASS", stream)
+                self.assertIn("Усі критерії виконано", stream)
+                self.assertIn("Критерій виконано", stream)
+                self.assertEqual(output["report"]["status"], "PASS")
+                pdf_text = " ".join(page.extract_text() for page in PdfReader(BytesIO(output["pdf"])).pages)
+                self.assertIn("Позначення та скорочення", pdf_text)
+                self.assertNotRegex(pdf_text, r"(?i)журнал|застосун|—")
                 self.assertIn(verdict, mission)
                 self.assertIn("600 мс", mission)
                 if case == "04_delivery_uncertain":
-                    self.assertIn("585-625", mission)
+                    self.assertIn("585–625", mission)
                     self.assertIn("900 мс", mission)
                 if case == "03_delivery_partial":
                     self.assertIn("для M3", mission)
@@ -116,7 +140,7 @@ class TestRecordingReport(TestCase):
                     self.assertIn("585–625", decision["Інтервал часу найповільнішої команди"])
                     self.assertIn("148000", decision["Мітки команди й виконання"])
                     self.assertIn("148605", decision["Мітки команди й виконання"])
-                    self.assertIn("PASS", decision["Порівняльна межа оператора"])
+                    self.assertIn("Критерій виконано", decision["Порівняльна межа оператора"])
                 if case == "03_delivery_partial":
                     self.assertIn("M3", decision["Перша дія"])
 

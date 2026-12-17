@@ -1,4 +1,5 @@
 """Optional paired command events on a common time scale in a session CSV."""
+from report_language import verdict_text
 import numpy as np
 import pandas as pd
 
@@ -75,7 +76,7 @@ def command_rows(frame, ua, confirmed, reference, documented, manual, rationale=
         if label[1] == "Document limit" and not reference.strip():
             status = tr("Вкажіть документ і пункт", "Supply the document and section")
             actions.append(status + ".")
-        result = f"{sign} {limit:g} {unit} · {status}"
+        result = f"{sign} {limit:g} {unit} · {verdict_text(status, ua)}"
         if late:
             excess = delay.max() - margin - limit
             result += tr(f" · перевищень {late} із {len(events)} виданих · {worst_id} на {excess:g} мс",
@@ -115,11 +116,11 @@ def timing_card(panel, frame, digest, ua):
         import streamlit as st
         topic = st.selectbox(tr("Властивість", "Property"), ["packet","gap","command","alert"], format_func=dict(zip(["packet","gap","command","alert"],labels)).get, key="timing_topic")
         if topic != "command":
-            st.caption({"packet":tr("У профілі тесту задайте межу для L₉₅ після корекції базового зсуву. Наприклад, 500 мс — інженерна умова порівняння журналів.", "Use the profile limit for baseline-corrected L₉₅. For example, 500 ms is a recording comparison setting."),
+            st.caption({"packet":tr("У профілі тесту задайте межу для L₉₅ після корекції базового зсуву. Наприклад, 500 мс – інженерна умова порівняння записів.", "Use the profile limit for baseline-corrected L₉₅. For example, 500 ms is a recording comparison setting."),
                         "gap":tr("Відкрийте «Очікування оновлень на землі». Виберіть застосовну межу з картки місії або введіть власне значення.", "Open Waiting for ground updates. Select an applicable mission limit or enter your own value."),
                         "alert":tr("У розділі SAIL відкрийте індикацію пілота. Зіставте подію та запис екрана пульта.", "Open pilot indication under SAIL. Match the event with the controller screen recording.")}[topic])
             return []
-        st.caption(tr("У CSV додайте колонки подій. Один запис на кожну видану команду, мітки у мс на спільній шкалі. Для інших рядків залиште три клітинки порожніми. Команду подано на 10000 мс, режим змінився на 10320 мс — виміряно 320 мс. Якщо виконання не встановлене, залиште кінцеву мітку порожньою.", "Add event columns to the session CSV, one event per issued command, with timestamps in ms on one clock. Leave the three cells empty on other rows. Sent at 10000 ms and mode changed at 10320 ms gives 320 ms. Leave execution blank when unknown."))
+        st.caption(tr("У CSV додайте колонки подій. Один запис на кожну видану команду, мітки у мс на спільній шкалі. Для інших рядків залиште три клітинки порожніми. Команду подано на 10000 мс, режим змінився на 10320 мс – виміряно 320 мс. Якщо виконання не встановлене, залиште кінцеву мітку порожньою.", "Add event columns to the session CSV, one event per issued command, with timestamps in ms on one clock. Leave the three cells empty on other rows. Sent at 10000 ms and mode changed at 10320 ms gives 320 ms. Leave execution blank when unknown."))
         st.code(",".join(COLUMNS))
         st.markdown(f"[EASA · SAIL III MoC OSO 06 · p. 14]({MOC})")
         st.caption(tr("На с. 14 фінального MoC EASA наведено приклад обґрунтованої заявником межі транзакції < 0,5 с. Перенесіть із вашого документа значення та знак межі для тієї самої пари подій.", "In the EASA example the applicant derives a transaction time < 0.5 s. Use the value and comparison sign specified for the same pair of events in your document."))

@@ -1,4 +1,5 @@
 """Operator-selected local conditions, with a source for each concrete provision."""
+from report_language import verdict_text
 import streamlit as st
 
 RULE = "https://eur-lex.europa.eu/eli/reg_impl/2021/664/2026-02-22/eng"
@@ -46,7 +47,7 @@ def zone_card(panel, ua, uploaded):
                         st.session_state[mode_key] = "unknown"
                     mode = st.selectbox(("Джерело межі паузи","Gap limit basis")[i], GAP_MODES,
                                         format_func=lambda code: GAP_MODES[code][i],key=mode_key)
-                    st.caption(("Пауза — час між двома послідовними прийманнями обраного потоку на землі. Зазначте межу з публікації для цієї зони або оберіть власну інженерну межу. Ст. 8(3) стосується частоти сервісу мережевої ідентифікації.",
+                    st.caption(("Пауза – час між двома послідовними прийманнями обраного потоку на землі. Зазначте межу з публікації для цієї зони або оберіть власну інженерну межу. Ст. 8(3) стосується частоти сервісу мережевої ідентифікації.",
                                 "A gap is the time between successive ground receptions in the selected stream. Enter the limit published for this zone or select a custom engineering limit. Article 8(3) concerns network identification service update frequency.")[i])
                     st.markdown(f"[EU 2021/664 · Art. 8(3)]({RULE})")
                     entry["gap_mode"] = mode
@@ -87,7 +88,7 @@ def compare_gap(context, measured, ua):
         label = KINDS[e["kind"]][0 if ua else 1]
         if ready:
             verdict = ("PASS" if measured <= e["limit_s"] else "FAIL")
-            value = f"{verdict} · {measured:g} s / max {e['limit_s']:g} s · {basis}"
+            value = f"{verdict_text(verdict, ua)} · {measured:g} s / max {e['limit_s']:g} s · {basis}"
         elif mode != "source":
             value = ("Вкажіть межу, підтвердьте охоплення CSV й виміряйте паузу." if ua else "Enter the limit, confirm CSV scope and measure the gap.")
         else:

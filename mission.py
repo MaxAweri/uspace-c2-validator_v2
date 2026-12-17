@@ -24,7 +24,7 @@ COUNTRIES = {
 
 # Radio and controller are editable manufacturer examples for the planned aircraft.
 AIRCRAFT = {
-    "DJI FlyCart 30": (("вантажний", "cargo"), "DJI O3 — Pigeon (with DDR)-2T4R", "DJI RC Plus",
+    "DJI FlyCart 30": (("вантажний", "cargo"), "DJI O3 – Pigeon (with DDR)-2T4R", "DJI RC Plus",
                        "https://www.dji.com/support/product/flycart-30"),
     "DJI FlyCart 100": (("вантажна доставка", "cargo delivery"), "DJI O4", "DJI TKPL 2",
                         "https://www.dji.com/flycart-100/specs"),
@@ -50,7 +50,7 @@ INDICATIONS = {
         "DJI Delivery may prompt for a weak link before takeoff. This section covers the preflight check."),
     "DJI Matrice 30": ("DJI User Manual · Matrice 30 Series v2.2 · p. 96 §6",
         "https://dl.djicdn.com/downloads/matrice-30-series/20241022UM/Matrice30_Series_User_Manual_v2.2_ENI.pdf#page=96",
-        "Якість відео та зв’язку з пультом: три зелені, дві жовті або одна червона точка. При втраті сигналу — червоний значок роз’єднання.",
+        "Якість відео та зв’язку з пультом: три зелені, дві жовті або одна червона точка. При втраті сигналу – червоний значок роз’єднання.",
         "Video and controller link quality: three green, two yellow or one red dot. A red disconnected icon indicates signal loss."),
     "DJI Mini 4 Pro": ("DJI User Manual · Mini 4 Pro · 2024-01 · p. 90",
         "https://dl.djicdn.com/downloads/DJI_Mini_4_Pro/20240115/DJI_Mini_4_Pro_User_Manual-EN.pdf#page=90",
@@ -58,7 +58,7 @@ INDICATIONS = {
         "DJI Fly displays a weak transmission signal prompt during flight."),
     "DJI Mavic 3E": ("DJI User Manual · Mavic 3 Enterprise Series · 2025-09 · p. 65 §6",
         "https://dl.djicdn.com/downloads/DJI_Mavic_3_Enterprise/20250916/DJI_Mavic_3_Enterprise_Series_User_Manual_EN.pdf#page=65",
-        "Якість відео та керування: три білі, дві жовті або одна червона точка. При втраті сигналу — червоний значок роз’єднання.",
+        "Якість відео та керування: три білі, дві жовті або одна червона точка. При втраті сигналу – червоний значок роз’єднання.",
         "Video and control signal quality: three white, two yellow or one red dot. Signal loss shows a red disconnected icon."),
 }
 INDICATIONS['DJI Matrice 30T'] = INDICATIONS['DJI Matrice 30']
@@ -166,8 +166,8 @@ BLOCK_LABELS = {
     "mission": ("Місія", "Mission"),
     "equipment": ("БАС і комплектація", "Aircraft and equipment"),
     "sora": ("SAIL і докази C2", "SAIL and C2 evidence"),
-    "recording": ("Журнал зв’язку", "Link recording"),
-    "analysis": ("Перевірка зв’язку за журналом", "Check the link recording"),
+    "recording": ("Дані зв’язку", "Link recording"),
+    "analysis": ("Аналіз даних зв’язку", "Check the link recording"),
     "report": ("Звіт місії", "Mission report"),
 }
 
@@ -341,7 +341,7 @@ def assurance_check(panel, mission, ua):
     title = ("Комплектність посилань · OSO №06 Assurance", "Reference completeness · OSO #06 Assurance")[i]
     with panel.expander(title, key="assurance_panel"):
         st.markdown(f"[EASA · SORA 2.5 · Annex E · OSO №06 · Assurance]({ANNEX_E})")
-        st.caption(("Вкажіть документ, редакцію та пункт, що охоплює обрану комплектацію й операцію. Наприклад, для SAIL IV — номер DVR і розділ про канал. PASS тут означає, що посилання перелічено. Зміст та чинність перевіряє людина.",
+        st.caption(("Вкажіть документ, редакцію та пункт, що охоплює обрану комплектацію й операцію. Наприклад, для SAIL IV – номер DVR і розділ про канал. Програма перевіряє наявність посилань. Зміст та чинність перевіряє людина.",
                     "Enter the document, revision and section covering this configuration and operation. For SAIL IV, for example, cite the DVR number and link section. PASS means references are listed. Content and validity require human review.")[i])
         rows = []
         required = ASSURANCE_PROFILE[sail]
@@ -357,7 +357,7 @@ def assurance_check(panel, mission, ua):
             ref = st.text_input(label[i], key=f"assurance_{key}_{scope}").strip()
             rows.append((*label, ref or ("Потрібне посилання","Reference needed")[i]))
             present += bool(ref)
-        result = ("PASS" if present == len(required) else ("Бракує посилань","References missing")[i]) + f" · {present}/{len(required)}"
+        result = (("Усі посилання наведено" if ua else "PASS") if present == len(required) else ("Бракує посилань","References missing")[i]) + f" · {present}/{len(required)}"
         st.write(result)
         rows.insert(0,("Комплектність посилань · OSO №06 Assurance","Reference completeness · OSO #06 Assurance",result))
         rows.append(("Підстава пресета","Preset source",ANNEX_E))
@@ -374,7 +374,7 @@ def show_sail_guidance(sail, ua):
                  if ua else "NR means that demonstration of this objective to the authority is not required. For your own review, record how the pilot monitors the link and what the controller displays.")
         return
     if level == "Low":
-        st.write("Приклад EASA для Low — пілот бачить індикатор рівня прийнятого сигналу C2 та отримує попередження, коли сигнал стає надто слабким. Звірте обидві ознаки з керівництвом і запишіть, яка індикація передбачена у вашій комплектації."
+        st.write("Приклад EASA для Low – пілот бачить індикатор рівня прийнятого сигналу C2 та отримує попередження, коли сигнал стає надто слабким. Звірте обидві ознаки з керівництвом і запишіть, яка індикація передбачена у вашій комплектації."
                  if ua else "EASA’s Low example combines a C2 signal-strength display with a low-signal alert. Check both against the manual and record the indication available on your configuration.")
         st.markdown(f"[EASA · OSO №06 · Integrity · Low · Criteria #1–2, comments 3 / 2]({ANNEX_E})")
     if sail == "II":
@@ -443,7 +443,7 @@ C2_EXAMPLES = {
                    "Compare the documented behaviour, the setting on this aircraft and the crew procedure. Record revisions and the mission phase covered.")),
     "monitor": (("Контроль стану C2 пілотом", "Pilot monitoring of C2"),
                 ("EASA · OSO №06 · Criterion #1(b)", ANNEX_E),
-                ("Для етапів, де пілот контролює зв’язок, звірте індикацію та процедуру екіпажу. Приклад етапу для доставки — підхід до місця передачі вантажу.",
+                ("Для етапів, де пілот контролює зв’язок, звірте індикацію та процедуру екіпажу. Приклад етапу для доставки – підхід до місця передачі вантажу.",
                  "For phases requiring pilot monitoring, check the indication and crew procedure. A delivery example is the approach to the handover point.")),
     "environment": (("Придатність C2 в умовах операції", "C2 suitability in the operating environment"),
                     ("EASA · OSO №06 · Criterion #1(a)", ANNEX_E),
@@ -614,7 +614,7 @@ def c2_evidence_plan(ua, panel, active, initial_ground, final_ground, arc, missi
                 st.markdown("**Що завершити для розрахунку SAIL**" if ua else "**Next steps for calculated SAIL**")
                 for index, step in enumerate(steps, 1):
                     st.write(f"{index}. {step['text']}")
-                st.caption("Опис індикації та журнал використовуються для перевірки C2 після вибору рівня. Вони не задають GRC або ARC." if ua else "The indication description and recording support the C2 review. They do not determine GRC or ARC.")
+                st.caption("Опис індикації та записані дані використовуються для перевірки C2 після вибору рівня. Вони не задають GRC або ARC." if ua else "The indication description and recording support the C2 review. They do not determine GRC or ARC.")
         st.caption(f"iGRC → кінцевий GRC · iARC → залишковий ARC. Тактичні заходи описують окремо [на кроці 6]({sora_step_url(6)})."
                    if ua else f"iGRC → final GRC · iARC → residual ARC. Tactical mitigations are documented separately [at step 6]({sora_step_url(6)}).")
         if outside:
@@ -626,14 +626,14 @@ def c2_evidence_plan(ua, panel, active, initial_ground, final_ground, arc, missi
         if operator_sail and not outside:
             st.write(("Оператор вказав для оцінки C2: SAIL " if ua else "Operator selection for C2: SAIL ") + operator_sail)
         if robustness is None and not outside:
-            st.info("SAIL ще не визначено. Можна перевірити журнал зараз і повернутися з результатом SORA/eSORA."
+            st.info("SAIL ще не визначено. Можна перевірити дані зараз і повернутися з результатом SORA/eSORA."
                     if ua else "SAIL is unknown. You can check the recording now and return with your SORA/eSORA result.")
         elif robustness:
             show_sail_guidance(sail, ua)
         with st.expander("Як визначають SAIL?" if ua else "How is SAIL determined?"):
-            st.write("SAIL (Specific Assurance and Integrity Level) — рівень впевненості в тому, що операція залишатиметься під контролем. "
+            st.write("SAIL (Specific Assurance and Integrity Level) – рівень впевненості в тому, що операція залишатиметься під контролем. "
                      f"[На кроці 7 SORA]({sora_step_url(7)}) його визначають за кінцевим класом наземного ризику (GRC) та залишковим класом повітряного ризику (ARC). "
-                     "Застосунок оновлює розрахунок зі зміною цих класів."
+                     "Програма оновлює розрахунок зі зміною цих класів."
                      if ua else "SAIL (Specific Assurance and Integrity Level) expresses confidence that the operation will remain under control. "
                      f"[SORA step 7]({sora_step_url(7)}) uses final GRC and residual ARC. The app updates the calculated result when these classes change.")
             st.caption("Таблиця описує метод EASA для specific category. Застосовність до конкретної операції й країни потребує окремої перевірки."
@@ -668,7 +668,7 @@ def c2_evidence_plan(ua, panel, active, initial_ground, final_ground, arc, missi
                                         help="Оберіть усі наявні джерела. Порожній вибір означає «Поки невідомо»."
                                         if ua else "Choose all available sources. An empty selection means unknown.")
         if "observation" in evidence_types:
-            st.caption("Додайте посилання на запис і вимірювання у блоці «Журнал зв’язку»."
+            st.caption("Додайте посилання на запис і вимірювання у блоці «Дані зв’язку»."
                        if ua else "Enter the recording reference and observation in the link recording section.")
         topics = {}
         if robustness == "Low":
@@ -742,7 +742,7 @@ def c2_evidence_plan(ua, panel, active, initial_ground, final_ground, arc, missi
         if reference:
             st.info(reference[2 if ua else 3])
             st.markdown(f"[{reference[0]}]({reference[1]})")
-        st.write("Для власної комплектації виберіть ручний ввід і вкажіть точну версію інструкції та вигляд попередження. Процедура оператора — посилання на власне керівництво екіпажу, наприклад «Керівництво з експлуатації, §4.2, контроль зв’язку при заході». Якщо процедури ще немає, залиште поле порожнім." if ua else "For a custom configuration choose manual entry and cite the exact manual revision and alert indication. For the operator procedure cite your crew manual, e.g. Operations Manual §4.2, link monitoring on approach. Leave blank if unavailable.")
+        st.write("Для власної комплектації виберіть ручний ввід і вкажіть точну версію інструкції та вигляд попередження. Процедура оператора – посилання на власне керівництво екіпажу, наприклад «Керівництво з експлуатації, §4.2, контроль зв’язку при заході». Якщо процедури ще немає, залиште поле порожнім." if ua else "For a custom configuration choose manual entry and cite the exact manual revision and alert indication. For the operator procedure cite your crew manual, e.g. Operations Manual §4.2, link monitoring on approach. Leave blank if unavailable.")
         st.write("Для числової оцінки з’ясуйте, що вимірює приймач на борту або на землі. Потужність прийнятого сигналу може бути вказана в dBm (дБм відносно 1 мВт). RSSI також може мати власну шкалу виробника. Якщо на пульті лише смуги, запишіть їхню кількість, назву індикатора й умову попередження з інструкції. Для переведення у dBm потрібна документована відповідність."
                  if ua else "Identify what the airborne or ground receiver measures. Received power may be reported in dBm relative to 1 mW. RSSI may also use a device-specific scale. For display bars, record the label, number of bars and documented alert trigger. Converting to dBm requires a documented mapping.")
         st.caption("[MAVLink · RADIO_STATUS · rssi / remrssi](https://mavlink.io/en/messages/common.html#RADIO_STATUS)")
@@ -752,7 +752,7 @@ def c2_evidence_plan(ua, panel, active, initial_ground, final_ground, arc, missi
         st.write("**Процедура екіпажу.** Вкажіть пункт, за яким пілот стежить за зв’язком і діє при попередженні. Перевірте, чи ця процедура придатна на всіх відповідних етапах місії."
                  if ua else "**Crew procedure.** Identify the section covering link monitoring and the pilot’s response. Check that it applies throughout the relevant mission phases.")
         st.markdown(f"[EASA · OSO №06 · Integrity · Criterion #1(b), comment 3]({ANNEX_E})")
-        st.write("**Як перевірити своєчасність.** Як інженерний тест, зіставте час контрольної події з часом появи попередження на записі екрана. Використайте спільну часову шкалу. Зафіксуйте найбільший виміряний час, пропущені попередження та джерело обраної межі. L₉₅ пакетного журналу описує доставку повідомлень до приймача."
+        st.write("**Як перевірити своєчасність.** Як інженерний тест, зіставте час контрольної події з часом появи попередження на записі екрана. Використайте спільну часову шкалу. Зафіксуйте найбільший виміряний час, пропущені попередження та джерело обраної межі. Показник L₉₅ для потоку телеметрії описує доставку повідомлень до приймача."
                  if ua else "**How to test timeliness.** As an engineering check, compare the event timestamp with the alert on a screen recording using a common clock. Record the longest observed delay, missed alerts and the basis for the limit. Packet L₉₅ describes message delivery to the receiver.")
         if sail:
             show_sail_guidance(sail, ua)
@@ -903,7 +903,7 @@ def show_evidence_gaps(context, ua):
         st.caption("Для оцінки прийнято комплектацію з картки місії." if ua else
                "This assessment assumes the configuration specified in the mission card.")
     if recording["data_origin"] == "synthetic":
-        st.write("Синтетичні дані для перевірки застосунку." if ua else "Synthetic data for testing the application.")
+        st.write("Синтетичні дані для перевірки програми." if ua else "Synthetic data for testing the application.")
     elif recording["log_type"] == "radio_status":
         st.write("CSV містить стани борту й землі. Для перевірки індикації на пульті потрібне окреме спостереження."
                  if ua else "The CSV contains air and ground radio states. A separate observation is needed to review the display.")
@@ -911,7 +911,7 @@ def show_evidence_gaps(context, ua):
         st.write("CSV містить час і номери повідомлень телеметрії. Індикацію на пульті звіряють окремо."
                  if ua else "The CSV contains telemetry timestamps and sequence numbers. Review the controller indication separately.")
     if observed:
-        st.text(("Для звірки з журналом: " if ua else "To cross-check with the log: ") + observed)
+        st.text(("Для звірки із записом: " if ua else "To cross-check with the log: ") + observed)
     else:
         st.write("Для перевірки показів пульта вкажіть протокол або запис екрана з часом події цього сеансу."
                  if ua else "To review the display, reference a test record or screen recording with the event time from this session.")

@@ -1,4 +1,5 @@
 ﻿"""Printable operator summary built from the same evidence as the JSON report."""
+from report_language import glossary, typography, verdict_text
 from io import BytesIO
 from pathlib import Path
 import json
@@ -50,7 +51,7 @@ def assessment_overview(report, ua):
     if gates:
         passed = sum(item["verdict"] == "PASS" for item in gates)
         data.append((tr("Критерії для запису", "Recording criteria"),
-                     f"{report['status']} · " + tr(f"виконано {passed} із {len(gates)}", f"{passed} of {len(gates)} met")))
+                     f"{verdict_text(report['status'], ua, summary=True)} · " + tr(f"{passed} із {len(gates)}", f"{passed} of {len(gates)} met")))
         for item in gates:
             latency = item["id"] == "C2-LAT-001"
             if not latency and item["verdict"] == "PASS":
@@ -174,7 +175,7 @@ def operator_summary_groups(report, ua):
             if record.get("alert_elapsed_ms") is None or not record.get("pilot_observation_reference"):
                 answer = sora.get("pilot_indication")
                 if answer:
-                    answer = tr("Відомості оператора - ", "Description supplied by the operator: ") + answer
+                    answer = tr("Відомості оператора – ", "Description supplied by the operator: ") + answer
                 gap_text = tr("За цими даними не можна визначити, коли на пульті з’явилося попередження. Потрібні мітки контрольної події та появи індикації.", "Timely indication during this session has not been established. The event and controller alert times are needed.")
                 if sora.get("alert_limit_ms") is None or not sora.get("alert_limit_source"):
                     gap_text += tr(" Для оцінки своєчасності бракує також обґрунтованої межі часу.", " A documented time limit is also needed to assess timeliness.")
@@ -193,7 +194,7 @@ def operator_summary_groups(report, ua):
         elif topic == "updates" and report.get("ground_wait"):
             info = report["ground_wait"]
             if info.get("peak_s") is not None:
-                answer = tr(f"Найдовше очікування на оціненій ділянці — {info['peak_s']:g} с.",
+                answer = tr(f"Найдовше очікування на оціненій ділянці – {info['peak_s']:g} с.",
                             f"Maximum wait in the assessed window: {info['peak_s']:g} s.")
                 if info["limit_s"] is None:
                     gap_text = tr("Межу очікування ще не вказано.","Waiting-time limit missing.")
@@ -208,10 +209,10 @@ def operator_summary_groups(report, ua):
         elif topic == "updates" and report.get("max_reception_gap_s") is None:
             answer = None
             gap_text = tr("Інтервал між наземними прийманнями для цього потоку невідомий.", "The ground arrival interval is unknown for this stream.")
-            action = tr("Збережіть наземний журнал з часом приймання повідомлень одного типу й джерела.", "Obtain a ground recording with arrival times for one message type and source.")
+            action = tr("Збережіть запис наземної станції з часом приймання повідомлень одного типу й джерела.", "Obtain a ground recording with arrival times for one message type and source.")
         elif topic == "updates":
             gap = report["max_reception_gap_s"]
-            answer = tr(f"Найдовший інтервал між прийманнями у журналі — {gap:g} с.", f"Longest recorded arrival interval: {gap:g} s.")
+            answer = tr(f"Найдовший інтервал між прийманнями у записі – {gap:g} с.", f"Longest recorded arrival interval: {gap:g} s.")
             gap_text = tr("У перевірці інтервалу відсутнє порівняння з межею, обґрунтованою для цієї ділянки.", "This interval has yet to be compared with a justified limit for this segment.")
             action = tr("Зіставте інтервал із допустимою паузою для цього етапу. Для оцінки відображення позиції додайте запис наземної станції.", "Compare it with the allowable gap for this phase. For displayed position updates, also supply a station screen recording.")
             local = compare_gap(mission.get("zone_conditions", {}), gap, ua)
@@ -239,7 +240,7 @@ def operator_summary_groups(report, ua):
     if delay_gate:
         _, (_, measured, limit, verdict) = criterion_rows([delay_gate], ua)
         add("L₉₅ додаткової затримки", "L₉₅ excess delay", f"{measured} · {limit} · {verdict}")
-        add("Результат перевірок журналу", "Recording check result", report.get("status"))
+        add("Результат перевірки даних", "Recording check result", verdict_text(report.get("status"), ua, summary=True))
     if check := report.get("sampling_check"):
         add("Найдовший інтервал реєстрації станів", "Longest status sampling interval", sampling_check_text(check, ua))
     timing_plot = report.get("radio_plot")
@@ -267,25 +268,25 @@ def operator_summary_groups(report, ua):
         add("Очікування понад межу","Time waiting over limit",
             (f"{waiting['excess_s']:g} с · {waiting['count']} епіз. · межа {waiting['limit_s']:g} с" if ua else
              f"{waiting['excess_s']:g} s · {waiting['count']} episodes · limit {waiting['limit_s']:g} s"))
-    rows = group("Що показав журнал", "What the recording shows")
+    rows = group("Що встановлено за записаними даними", "What the recording shows")
     if report.get("report_type") == "blackbox":
         rows.extend(report["receiver_rows"])
     elif report.get("report_type") == "mission_documents":
-        add("Журнал зв’язку", "Link recording", tr("Журнал не завантажено. Підсумок складено за даними картки та наведеними посиланнями.", "No recording uploaded. This summary uses mission inputs and cited references."))
+        add("Дані зв’язку", "Link recording", tr("Файл даних не завантажено. Висновок сформовано за даними картки та наведеними посиланнями.", "No recording uploaded. This summary uses mission inputs and cited references."))
     elif report.get("report_type") == "ground":
-        add("Журнал приймання","Ground recording",report["dataset_name"])
+        add("Запис приймання","Ground recording",report["dataset_name"])
     elif "states" in report:
-        add("Журнал зв’язку", "Link recording", report["dataset_name"] + " · " + radio_scope(report, ua))
+        add("Дані зв’язку", "Link recording", report["dataset_name"] + " · " + radio_scope(report, ua))
     else:
         gates = [r for r in report["requirements"] if r["role"] == "gate"]
         passed = sum(r["verdict"] == "PASS" for r in gates)
-        add("Виміряно застосунком за CSV", "Measured by the app from CSV", f"{report['status']} · {passed}/{len(gates)}")
+        add("Обчислено за даними файла CSV", "Measured by the app from CSV", f"{verdict_text(report['status'], ua, summary=True)} · {passed}/{len(gates)}")
         add("Запис", "Recording", (report.get("recording_summary") or [report["dataset_name"]])[0])
         for row in gates:
             if row["id"] == "C2-LAT-001" or row["verdict"] != "PASS":
                 _, (_, value, limit, verdict) = criterion_rows([row], ua)
                 text = f"{value} · " + tr("поріг ", "threshold ") + limit + f" · {verdict}"
-                if row["id"] == "C2-LAT-001" and verdict == "FAIL":
+                if row["id"] == "C2-LAT-001" and row["verdict"] == "FAIL":
                     delta = row["value"] - row["limit"]
                     text += tr(f" · перевищення {delta:g} мс", f" · exceeds limit by {delta:g} ms")
                 add(row["measurement"], row["measurement"], text)
@@ -339,7 +340,7 @@ def weight_chart(scores, ua):
         chart.add(Rect(46,y-1,370,10,fillColor=colors.HexColor("#EBF0F4"),strokeColor=None))
         chart.add(Rect(46,y-1,3.7*score,10,fillColor=colors.HexColor("#355F86"),strokeColor=None))
         chart.add(String(428,y,f"{score:.2f}",fontName="ReportText",fontSize=10))
-    chart.add(String(46,4,"R_C2, бали (0-100)" if ua else "R_C2, points (0-100)",fontName="ReportText",fontSize=9))
+    chart.add(String(46,4,"R_C2, бали (0–100)" if ua else "R_C2, points (0-100)",fontName="ReportText",fontSize=9))
     return chart
 
 
@@ -499,7 +500,7 @@ class SimulationHistogram(Flowable):
         c.setDash()
         labels = (("Середнє моделі", "Медіана моделі", "Центральні 95 % симуляцій") if ua else
                   ("Model mean", "Model median", "Central 95% of simulations"))
-        values = (f"{mc['mean_pct']:.2f}", f"{mc['median_pct']:.2f}", f"{mc['p025_pct']:.2f}-{mc['p975_pct']:.2f}")
+        values = (f"{mc['mean_pct']:.2f}", f"{mc['median_pct']:.2f}", f"{mc['p025_pct']:.2f}–{mc['p975_pct']:.2f}")
         for i, (label, value) in enumerate(zip(labels, values)):
             c.setFont("ReportText", 9)
             c.drawString(x+i*147, 23, label)
@@ -586,14 +587,17 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
         raise FileNotFoundError("Calibri / Arial / DejaVu Sans")
 
     buf = BytesIO()
-    title = tr("Перевірка каналу керування (C2)", "Command and control link assessment")
+    title = tr("Перевірка каналу зв’язку для керування та обміну даними (C2)", "Command and control link assessment")
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=40, rightMargin=40, topMargin=50, bottomMargin=40,
                             title=title, author="U-space C2 Validator")
     story = []
     unknown = tr("Поки невідомо", "Unknown")
+    displayed = []
     def para(value, size=11, color="#000000", bold=False):
+        if ua and value is not None:
+            displayed.append(str(value))
         style = ParagraphStyle("body", fontName="ReportBold" if bold else "ReportText", fontSize=size, leading=size * 1.24, textColor=color, keepWithNext=size >= 12)
-        return Paragraph(escape(str(value if value is not None and value != "" else unknown).replace("—", "-").replace("–", "-")).replace("\n", "<br/>"), style)
+        return Paragraph(escape(typography(value if value is not None and value != "" else unknown)).replace("\n", "<br/>"), style)
 
     section_number = 0
     def section(label):
@@ -631,7 +635,7 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
     def fields(rows):
         grid([(tr(uk, en), v) for uk, en, v in rows], [166,342])
 
-    story.append(para(tr("Звіт про перевірку C2","C2 assessment report"), 14, "#000000", bold=True))
+    story.append(para(tr("Звіт про перевірку каналу зв’язку для керування та обміну даними (C2)","C2 assessment report"), 14, "#000000", bold=True))
     story.append(para(tr("Матеріали оператора", "Operator evidence") + "  /  " + (tr("Картка місії", "Mission record") if documents_only else report["dataset_name"]), 10, "#000000"))
     if rec.get("data_origin") == "synthetic":
         story.append(para(tr("Синтетичні дані для перевірки програми","Synthetic recording for application testing"), 11, "#000000"))
@@ -680,7 +684,7 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
                                    tr("Частка часу з різними позначками, %", "Time with different labels (%)"),
                                    "#355F86", top=100),
                        (f"Суміжних періодів розбіжності: {timing['different_runs']}. Сумарно {timing['different_seconds']:.3f} с. "
-                        f"Стовпчик — частка часу у відрізку {bin_s:.2f} с. Стан діє до наступної мітки."
+                        f"Стовпчик – частка часу у відрізку {bin_s:.2f} с. Стан діє до наступної мітки."
                         if ua else f"{timing['different_runs']} periods of differing labels, totalling {timing['different_seconds']:.3f} s. "
                         f"Bars show the time share in each {bin_s:.2f} s bin. Each label is held until the next observation."))
                 figure(tr("Інтервали між записами реєстратора", "Recorder sampling intervals"),
@@ -696,11 +700,11 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
                        radio_chart(mc["bin_edges_pct"], mc["window_counts"],
                                    tr("Частка часу track/track у вікні, %", "Share of window time in track/track (%)"),
                                    tr("Кількість вікон", "Number of windows"), "#355F86", marker=mc["median_pct"]),
-                       (f"Пунктир — медіана {mc['median_pct']:.1f} %. Вибрано {mc['samples']} вікон по {mc['window_s']} с "
+                       (f"Пунктир – медіана {mc['median_pct']:.1f} %. Вибрано {mc['samples']} вікон по {mc['window_s']} с "
                         f"з цього запису (seed {mc['seed']}). Вікна можуть перекриватися."
                         if ua else f"Dashed line: median {mc['median_pct']:.1f}%. Sample of {mc['samples']} windows of "
                         f"{mc['window_s']} s from this recording (seed {mc['seed']}). Windows may overlap."))
-            story.extend([Spacer(1,10),para(tr("Інтервал віднесено до стану на його початку. Для оцінки затримки й повноти потрібен журнал окремих повідомлень із часовими мітками та номерами.",
+            story.extend([Spacer(1,10),para(tr("Інтервал віднесено до стану на його початку. Для оцінки затримки й повноти потрібен запис окремих повідомлень із часовими мітками та номерами.",
                                                "Intervals are attributed to their starting state. Assessing delay and completeness requires individual message timestamps and sequence numbers."))])
         else:
             if report.get("delay_summary"):
@@ -721,7 +725,7 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
             if report.get("phase_comparison"):
                 story.append(para(tr("Порівняння ділянок одного запису", "Comparison of phases within the recording"), 11, bold=True))
                 grid(phase_rows(report["phase_comparison"], ua), [200, 308])
-            groups = [(tr("Основні перевірки журналу","Primary recording checks"), True),
+            groups = [(tr("Результати перевірки даних","Primary recording checks"), True),
                       (tr("Довідкові показники","Supplementary indicators"), False)]
             for label, primary in groups:
                 items = [r for r in report["requirements"] if (r["role"] == "gate") == primary]
@@ -729,7 +733,7 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
                     continue
                 section(label)
                 if primary:
-                    story.append(para(tr("PASS і FAIL показують результат порівняння запису з інженерними порогами тесту. Обґрунтування C2 для операції розглядається окремо.", "PASS and FAIL compare this recording with engineering test thresholds. C2 evidence for the operation is assessed separately.")))
+                    story.append(para(tr("Тут наведено результати порівняння з межами, заданими для перевірки. Оператор окремо обґрунтовує застосовність цих меж до своєї місії.", "PASS and FAIL compare this recording with engineering test thresholds. C2 evidence for the operation is assessed separately.")))
                 if primary and packet_results is not None:
                     board = np.asarray(packet_results["board_time_ms"], dtype=float)
                     delay = np.asarray(packet_results["latencies"], dtype=float)
@@ -750,14 +754,14 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
                                        tr("Два значення чергувалися впродовж запису", "Two values alternated throughout the recording"))
                             caption += f": {frequencies}. "
                             if values[0] == 1:
-                                caption += tr("1 мс — нижня межа розрахунку. ", "1 ms is the calculation floor. ")
+                                caption += tr("1 мс – нижня межа розрахунку. ", "1 ms is the calculation floor. ")
                         else:
-                            caption = tr("Точки — повідомлення, пунктир — межа тесту. ", "Dots are messages; the dashed line marks the test limit. ")
+                            caption = tr("Точки – повідомлення, пунктир – межа тесту. ", "Dots are messages; the dashed line marks the test limit. ")
                             if gaps:
-                                caption += tr("Сіра смуга — немає записів", "Grey band — no records") + f" (Δt > {gap_limit_s:g} " + tr("с). ", "s). ")
+                                caption += tr("Сіра смуга – немає записів", "Grey band – no records") + f" (Δt > {gap_limit_s:g} " + tr("с). ", "s). ")
                         caption += (tr("Унікальних номерів / очікуваних повідомлень", "Unique sequence numbers / expected messages") +
                                     f" · {packet_results['unique_count']} / {packet_results['expected_count']}. " +
-                                    tr("Сині лінії позначають L₉₅ і L₉₉, помаранчева точка - перший максимум. ", "Blue lines mark L₉₅ and L₉₉, orange marks the first peak. ") +
+                                    tr("Сині лінії позначають L₉₅ і L₉₉, помаранчева точка – перший максимум. ", "Blue lines mark L₉₅ and L₉₉, orange marks the first peak. ") +
                                     f"L₉₅ · {packet_results['l_p95']:g} " + tr("мс", "ms") +
                                     tr(". Тестовий поріг L₉₅", ". L₉₅ test threshold") + f" · {inputs['l_threshold_ms']:g} " + tr("мс.", "ms."))
                         story.append(KeepTogether([Spacer(1, 6), para(tr("Затримка повідомлень після корекції базового зсуву", "Message delay after baseline correction"), 11, "#000000", bold=True),
@@ -770,7 +774,7 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
                     story.append(KeepTogether([
                         para(labels["radar_title"], 11, "#000000", bold=True),
                         PacketRadar(packet_results, ua),
-                        para(tr("Шкала 0-100. Вісь затримки показує нормовану оцінку f_L. Інженерні цілі стосуються цього тесту.",
+                        para(tr("Шкала 0–100. Вісь затримки показує нормовану оцінку f_L. Інженерні цілі стосуються цього тесту.",
                                 "Scale 0-100. The delay axis shows the normalised score f_L. Engineering targets apply to this test."), 9),
                     ]))
                 rows = criterion_rows(items, ua)
@@ -792,7 +796,7 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
                " / ".join(f"{met[key]:.2f}" for key in ("R_linear_pct", "R_geom_pct", "R_min_pct")))], [240,268])
     if report.get("control_checks"):
         grid([(tr("Перевірка якості", "Quality check"),tr("Значення", "Value"),tr("Результат", "Result"))] +
-             [(row["id"] + " · " + row["measurement"], f"{row['value']:.3g} {row['unit']}", "PASS" if row["passed"] else "FAIL") for row in report["control_checks"]],
+             [(row["id"] + " · " + row["measurement"], f"{row['value']:.3g} {row['unit']}", verdict_text("PASS" if row["passed"] else "FAIL", ua)) for row in report["control_checks"]],
              [200,154,154],True)
     positions = (packet_results or {}).get("positions", report.get("positions", []))
     if len(positions):
@@ -833,6 +837,14 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
     grid(decision_rows, [133, 375])
     story.extend([Spacer(1, 10), para(tr("Дозвіл на операцію розглядає компетентний орган.", "Operational authorisation is assessed by the competent authority."), 9)])
     story[decision_start:] = [KeepTogether(story[decision_start:])]
+    if ua:
+        terms = glossary("\n".join(displayed))
+        if terms:
+            story.append(PageBreak())
+            story.append(para("Позначення та скорочення", 14, "#24476A", bold=True))
+            story.append(Spacer(1, 8))
+            grid([("Позначення", "Пояснення"), *terms], [85, 423], header=True)
+
     def footer(canvas, document):
         left, right = 46, A4[0] - 46
         canvas.setStrokeColor(colors.HexColor("#808080"))
@@ -844,7 +856,7 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
         canvas.drawString(left, A4[1]-30, "U-space C2 Validator")
         canvas.setFont("ReportText", 9)
         canvas.drawRightString(right, A4[1]-30, tr("Технічний звіт оператора", "Operator technical report"))
-        canvas.drawString(left, 20, tr("Версія застосунку ", "Application version ") + str(report["tool_version"]))
+        canvas.drawString(left, 20, tr("Версія програмного забезпечення ", "Application version ") + str(report["tool_version"]))
         canvas.drawRightString(right, 20, tr("Сторінка ", "Page ") + str(document.page))
     doc.build(story,onFirstPage=footer,onLaterPages=footer)
     writer = PdfWriter(clone_from=BytesIO(buf.getvalue()))

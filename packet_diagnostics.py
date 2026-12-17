@@ -30,7 +30,7 @@ def delay_advice(item, gap, ua):
 
 
 def event_note(ua):
-    return ("Кількість перевищень описує окремі записані повідомлення. PASS/FAIL за затримкою порівнює з межею L₉₅. За однакової довжини серій вказано першу."
+    return ("Кількість перевищень описує окремі записані повідомлення. Щоб перевірити критерій затримки, програма порівнює з межею значення L₉₅. За однакової довжини серій вказано першу."
             if ua else "The count covers individual recorded messages. The delay verdict compares L₉₅ with the limit. The first longest run is shown in a tie.")
 
 
@@ -126,7 +126,7 @@ def phase_rows(phase, ua):
             "bounds": tr("Вкажіть початок і кінець обох вікон у межах запису.", "Enter both start and end times within the recording."),
             "overlap": tr("Виберіть два вікна без перекриття.", "Select two non-overlapping windows."),
             "sample": tr("Потрібні щонайменше дві мітки в кожному вікні.", "Each window needs at least two observations."),
-            "quality": tr("Усуньте помилки контролю якості журналу.", "Resolve the blocking recording quality checks."),
+            "quality": tr("Усуньте помилки контролю якості даних.", "Resolve the blocking recording quality checks."),
         }[phase["error"]]
         return [(tr("Порівняння ділянок", "Phase comparison"), reason)]
     w = phase["windows"]

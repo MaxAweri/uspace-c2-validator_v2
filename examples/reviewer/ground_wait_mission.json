@@ -7,6 +7,10 @@
     "mission_objective": "Контрольний запис очікування оновлень на землі",
     "mission_c2_question": "Скільки часу в цьому записі очікування перевищувало 1 с?",
     "gw_c307abc121405cba7664ef098c981cd257c76dbcc6e307b0f0a00c42417052e5_limit": 1.0,
-    "gw_c307abc121405cba7664ef098c981cd257c76dbcc6e307b0f0a00c42417052e5_ref": "Контроль буферизації / Buffering test · 1 s"
+    "gw_c307abc121405cba7664ef098c981cd257c76dbcc6e307b0f0a00c42417052e5_ref": "Контроль буферизації / Buffering test · 1 s",
+    "custom_delay_ms": 1000,
+    "custom_rate_hz": 2.5,
+    "recording_gap_s": 2.0,
+    "mc_seed": 42
   }
 }

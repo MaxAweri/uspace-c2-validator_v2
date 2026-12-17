@@ -79,16 +79,16 @@ def air_risk_block(panel, active, ua):
     if arc:
         summary = f"iARC · {arc}"
     elif status == "operator_unknown":
-        summary = f"{question} — {unknown}"
+        summary = f"{question} – {unknown}"
     elif status == "missing_source":
         summary = "Додайте джерело значення з карти." if ua else "Add the map reference."
     elif status == "review":
         summary = "Уточніть межі об’єму та оцініть кожне середовище окремо." if ua else "Review the boundaries and assess each environment separately."
     else:
-        summary = f"{question} — " + ("відповідь ще не внесено" if ua else "not answered")
+        summary = f"{question} – " + ("відповідь ще не внесено" if ua else "not answered")
     if active:
         st.header("Початковий повітряний ризик · iARC" if ua else "Initial air risk · iARC")
-        st.markdown((f"**iARC (initial Air Risk Class)** — початковий клас повітряного ризику. [На кроці 4 SORA]({sora_step_url(4)}) оцінюють, "
+        st.markdown((f"**iARC (initial Air Risk Class)** – початковий клас повітряного ризику. [На кроці 4 SORA]({sora_step_url(4)}) оцінюють, "
                      "наскільки ймовірно, що БАС зустріне пілотоване повітряне судно. Шкала від ARC-a до ARC-d відображає "
                      "зростання ризику. Оцінка охоплює весь запланований об’єм польоту, включно з простором для дій у разі відхилення."
                      if ua else f"**iARC (initial Air Risk Class)** describes the initial air risk. [SORA step 4]({sora_step_url(4)}) considers how likely "
@@ -109,10 +109,10 @@ def air_risk_block(panel, active, ua):
                      "collision risk map showing ARC values. Check the location, altitude range and map revision. If the map gives "
                      "an initial ARC, enter it with its source. A value labelled *residual ARC* already accounts for mitigations.")
                     + f" [EASA · S.4.4.3]({SORA_TABLE_14})")
-        st.markdown(("**Якщо карти немає**, оберіть «Ні». Застосунок поставить запитання про висоту, середовище аеродрому "
+        st.markdown(("**Якщо карти немає**, оберіть «Ні». Програма поставить запитання про висоту, середовище аеродрому "
                      "чи вертодрому, тип повітряного простору та місцевість і сам визначить клас за потрібною гілкою. "
                      "Якщо умови змінюються вздовж маршруту, розгляньте кожне середовище окремо. Якщо бракує відомостей, "
-                     "оберіть «Поки не знаю» — це питання потрапить до звіту."
+                     "оберіть «Поки не знаю» – це питання потрапить до звіту."
                      if ua else "**If there is no map**, select No. The app asks about altitude, airport or heliport environment, "
                      "airspace and terrain as needed, then assigns the class from the corresponding branch. Assess each environment "
                      "separately if conditions change along the route. Select ‘I do not know yet’ to record an open question in the report.")
@@ -158,7 +158,7 @@ def residual_air_risk(panel, active, ua, initial):
     if result:
         summary = f"{tr('Залишковий ARC', 'Residual ARC')} · {result} ({options[mode]})"
     elif mode == "unknown":
-        summary = tr("Підстава для залишкового ARC — Поки не знаю.", "Basis for residual ARC — I do not know yet.")
+        summary = tr("Підстава для залишкового ARC – Поки не знаю.", "Basis for residual ARC – I do not know yet.")
     elif mode is None:
         summary = tr("Підставу для залишкового ARC ще не вказано.", "Residual ARC basis not answered.")
     elif mode != "map" and not start:
@@ -176,7 +176,7 @@ def residual_air_risk(panel, active, ua, initial):
             st.info(messages[mode])
         st.header(tr("Залишковий повітряний ризик", "Residual air risk"))
         st.markdown(tr(
-            "**Залишковий ARC (Air Risk Class)** — клас повітряного ризику, який залишається для операції після врахування стратегічних заходів. "
+            "**Залишковий ARC (Air Risk Class)** – клас повітряного ризику, який залишається для операції після врахування стратегічних заходів. "
             f"[На кроці 5 SORA]({sora_step_url(5)}) оператор пояснює, чи зменшують заплановані умови польоту ймовірність зустрічі з пілотованим повітряним судном.",
             "**Residual ARC (Air Risk Class)** is the air risk class remaining for the operation after strategic mitigations. "
             f"[At SORA step 5]({sora_step_url(5)}), explain whether the planned operating conditions reduce the likelihood of encountering crewed traffic.")
@@ -186,7 +186,7 @@ def residual_air_risk(panel, active, ua, initial):
         st.info(summary)
         with st.expander(tr("Яку відповідь обрати?", "Which answer should I choose?"), expanded=mode is None):
             st.markdown(tr(
-                "**Залишаю початковий ARC.** Оберіть цей варіант, якщо не заявляєте зниження. Застосунок перенесе клас із вкладки iARC. "
+                "**Залишаю початковий ARC.** Оберіть цей варіант, якщо не заявляєте зниження. Програма перенесе клас із вкладки iARC. "
                 "Наприклад, початковий ARC-c дає залишковий ARC-c.",
                 "**Keep the initial ARC.** Choose this when you claim no reduction. The app copies the class from the iARC tab. "
                 "For example, initial ARC-c gives residual ARC-c."))
@@ -222,7 +222,7 @@ def tactical_measures(panel, active, ua, residual, visibility):
              "mixed": tr("Різні режими на ділянках", "Mixed segments")}
     inputs = panel.container(border=True, key="fields_tactical")
     mode = air_choice(inputs, tr("Режим оцінюваної ділянки", "Operating mode of assessed segment"), modes, "tactical_mode", ua,
-                      tr("VLOS — пілот підтримує пряму видимість. Для BVLOS зі спостерігачами потрібні покриття спостереження та зв’язок із пілотом.",
+                      tr("VLOS – пілот підтримує пряму видимість. Для BVLOS зі спостерігачами потрібні покриття спостереження та зв’язок із пілотом.",
                          "VLOS means direct visual contact. BVLOS with airspace observers requires observation coverage and communication with the pilot."))
     arc = residual["residual_arc"]
     levels = {"ARC-a": "No requirement", "ARC-b": "Low", "ARC-c": "Medium", "ARC-d": "High"}
@@ -245,7 +245,7 @@ def tactical_measures(panel, active, ua, residual, visibility):
     elif mode == "mixed":
         summary = tr("Оцініть кожну ділянку за її режимом. Загальний TMPR ще не визначено.", "Assess each segment in its own mode. No overall TMPR assigned.")
     elif mode == "unknown":
-        summary = tr("Режим ділянки — Поки не знаю.", "Segment operating mode — I do not know yet.")
+        summary = tr("Режим ділянки – Поки не знаю.", "Segment operating mode – I do not know yet.")
     else:
         summary = tr("Режим ділянки ще не вказано.", "Segment operating mode not answered.")
     if active:
@@ -259,9 +259,9 @@ def tactical_measures(panel, active, ua, residual, visibility):
         with st.expander(tr("Як обрати режим і що підготувати?", "Which mode applies and what should I document?"),
                          expanded=mode is None):
             st.markdown(tr(
-                "**VLOS — пілот бачить БАС.** У керівництві з експлуатації або процедурі екіпажу знайдіть пункт, де описано, "
+                "**VLOS – пілот бачить БАС.** У керівництві з експлуатації або процедурі екіпажу знайдіть пункт, де описано, "
                 "як пілот виявляє інші повітряні судна та за якими ознаками вирішує, що потрібна дія для уникнення конфлікту.",
-                "**VLOS — the pilot has direct visual contact with the aircraft.** Cite the operations manual or crew procedure "
+                "**VLOS – the pilot has direct visual contact with the aircraft.** Cite the operations manual or crew procedure "
                 "describing how the pilot detects traffic and what triggers an avoidance decision."))
             st.markdown(tr(
                 "**BVLOS зі спостерігачами.** Вкажіть, хто спостерігає за повітряним простором на кожній ділянці, "
@@ -269,8 +269,8 @@ def tactical_measures(panel, active, ua, residual, visibility):
                 "**BVLOS with airspace observers.** Identify who watches each segment, how traffic alerts reach the pilot "
                 "and which agreed phrases the crew uses. An observer coverage plan and communication procedure can support this description."))
             st.markdown(tr(
-                "**BVLOS без спостерігачів.** Застосунок бере залишковий ARC і за таблицею 6 визначає TMPR "
-                "(Tactical Mitigation Performance Requirement) — потрібний рівень ефективності тактичних заходів. "
+                "**BVLOS без спостерігачів.** Програма бере залишковий ARC і за таблицею 6 визначає TMPR "
+                "(Tactical Mitigation Performance Requirement) – потрібний рівень ефективності тактичних заходів. "
                 "Наприклад, ARC-c дає Medium. За розділом 5 додатка D звірте критерії для цього рівня з документацією системи "
                 "та матеріалами випробувань. У полі доказів укажіть назву, редакцію й конкретний пункт документа.",
                 "**BVLOS without observers.** The app uses residual ARC and Table 6 to identify the Tactical Mitigation Performance "
@@ -278,7 +278,7 @@ def tactical_measures(panel, active, ua, residual, visibility):
                 "with the system documentation and test evidence. Enter the document title, revision and section."))
             st.markdown(tr(
                 "**Різні режими на ділянках.** Позначте, де змінюється спосіб спостереження. Опишіть візуальну процедуру для відповідних "
-                "ділянок і визначте TMPR для ділянок BVLOS без спостерігачів. Якщо режим ще невідомий, оберіть «Поки не знаю» — відповідь збережеться у звіті.",
+                "ділянок і визначте TMPR для ділянок BVLOS без спостерігачів. Якщо режим ще невідомий, оберіть «Поки не знаю» – відповідь збережеться у звіті.",
                 "**Mixed segments.** Identify where the observation method changes. Document the visual procedure where applicable "
                 "and determine TMPR for BVLOS segments without observers. Select ‘I do not know yet’ to record an unresolved mode in the report."))
         st.caption(tr("Рівень TMPR показує, що потрібно обґрунтувати. Докази виконання оператор зазначає окремо.",
