@@ -1,3 +1,4 @@
+# Exact versions used to generate the reference reports are listed in tested-versions.txt.
 # Browser interface and interactive plots
 streamlit>=1.65.0
 plotly>=5.15.0
