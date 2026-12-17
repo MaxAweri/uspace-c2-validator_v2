@@ -49,6 +49,14 @@ def analyse(name, csv, mission=None, confirmed=False):
 
 
 class TestRecordingReport(TestCase):
+    def test_delay_extremes(self):
+        from packet_diagnostics import delay_extremes
+        values = [1] * 286 + [3000] * 15
+        summary = delay_extremes(values, range(301), 600 + np.arange(301) * 400)
+        self.assertEqual(summary, dict(l_p95_ms=1, l_p99_ms=3000, max_delay_ms=3000,
+                                       first_max_seq=286, first_max_elapsed_s=114.4, max_count=15))
+        self.assertEqual(delay_extremes([1, 101], [3, 4], [5, 6])["l_p99_ms"], 100)
+
     def test_easa_sail_matrix(self):
         from mission import calculate_sail
         expected = ["I II IV VI", "I II IV VI", "II II IV VI", "III III IV VI",

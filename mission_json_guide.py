@@ -120,7 +120,7 @@ For the exact equipment-specific keys select the configuration in the form and e
 | `mission_registered_choice`, `mission_country_choice` | Країна реєстрації та країна польоту. Код зі списку або `manual` разом із відповідним полем `_custom`. |
 | `mission_aircraft_choice`, `mission_aircraft_custom` | Модель із каталогу або `manual` і власна назва. Параметри комплекту залежать від моделі. |
 | `sail_input_mode`, `operation_sail`, `sail_override_reason` | Для розрахунку виберіть `auto`. Для рівня з матеріалів операції: `manual`, рівень римськими цифрами та підстава. |
-| `custom_rate_hz`, `custom_delay_ms`, `recording_gap_s` | Очікувана частота, Гц; межа P95, мс; межа тривалого інтервалу, с. Дію параметрів визначає обраний профіль перевірки. |
+| `custom_rate_hz`, `custom_delay_ms`, `recording_gap_s` | Очікувана частота, Гц; межа L₉₅, мс; межа тривалого інтервалу, с. Дію параметрів визначає обраний профіль перевірки. |
 | `cmd_doc_ms`, `cmd_manual_ms`, `cmd_error_ms_<hash>` | Межа часу команди з документа, власна межа та похибка суміщення шкал, усі у мс. |
 | `gw_<hash>_…`, `zone_limit_…`, `radio_interval_limit` | Часові параметри очікування на землі, межі зони та інтервал між записами стану задаються у секундах. |
 | `igrc_…_mass_g`, `igrc_…_dimension`, `igrc_…_speed`, `igrc_density` | Маса у г, габарит у м, швидкість у м/с, густота населення в особах/км². |
@@ -135,7 +135,7 @@ For the exact equipment-specific keys select the configuration in the form and e
 | `mission_registered_choice`, `mission_country_choice` | Registration and flight countries. Use a listed code or `manual` with the matching `_custom` field. |
 | `mission_aircraft_choice`, `mission_aircraft_custom` | A catalogue model or `manual` with a custom name. Equipment keys depend on the model. |
 | `sail_input_mode`, `operation_sail`, `sail_override_reason` | Use `auto` for calculation. For a level from operation documents use `manual`, the Roman numeral and the basis. |
-| `custom_rate_hz`, `custom_delay_ms`, `recording_gap_s` | Expected rate in Hz, P95 limit in ms and long interval threshold in s. The selected test profile determines which settings apply. |
+| `custom_rate_hz`, `custom_delay_ms`, `recording_gap_s` | Expected rate in Hz, L₉₅ limit in ms and long interval threshold in s. The selected test profile determines which settings apply. |
 | `cmd_doc_ms`, `cmd_manual_ms`, `cmd_error_ms_<hash>` | Document and operator command limits and clock alignment uncertainty, all in ms. |
 | `gw_<hash>_…`, `zone_limit_…`, `radio_interval_limit` | Ground waiting time settings, zone gap limits and status sampling intervals use seconds. |
 | `igrc_…_mass_g`, `igrc_…_dimension`, `igrc_…_speed`, `igrc_density` | Mass in g, dimension in m, speed in m/s, population density in people/km². |

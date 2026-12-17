@@ -193,7 +193,7 @@ def report_sections(report, ua):
                           ("Джерело очікуваної частоти","Expected rate source",rec.get("rate_source")),
                           ("Нумерація повідомлень","Message numbering",choice(rec.get("sequence"),{"single":("Один потік із послідовним лічильником","Sequential counter for one stream")})),
                           ("Профіль тесту","Test profile",report["requirements"][0]["scenario"]),
-                          ("Тестовий поріг P95, мс","P95 test threshold, ms",inputs["l_threshold_ms"])])
+                          ("Тестовий поріг L₉₅, мс","L₉₅ test threshold, ms",inputs["l_threshold_ms"])])
         if inputs.get("recording_gap_s") is not None:
             recording.extend([("Межа тривалого бортового інтервалу, с", "Long onboard interval threshold, s", inputs["recording_gap_s"]),
                               ("Підстава межі інтервалу", "Interval threshold basis", inputs.get("recording_gap_reference") or tr("Інженерна умова тесту", "Engineering test condition"))])

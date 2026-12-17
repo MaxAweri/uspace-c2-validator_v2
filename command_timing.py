@@ -115,7 +115,7 @@ def timing_card(panel, frame, digest, ua):
         import streamlit as st
         topic = st.selectbox(tr("Властивість", "Property"), ["packet","gap","command","alert"], format_func=dict(zip(["packet","gap","command","alert"],labels)).get, key="timing_topic")
         if topic != "command":
-            st.caption({"packet":tr("У профілі тесту задайте межу для P95 після корекції базового зсуву. Наприклад, 500 мс — інженерна умова порівняння журналів.", "Use the profile limit for baseline-corrected P95. For example, 500 ms is a recording comparison setting."),
+            st.caption({"packet":tr("У профілі тесту задайте межу для L₉₅ після корекції базового зсуву. Наприклад, 500 мс — інженерна умова порівняння журналів.", "Use the profile limit for baseline-corrected L₉₅. For example, 500 ms is a recording comparison setting."),
                         "gap":tr("Відкрийте «Очікування оновлень на землі». Виберіть застосовну межу з картки місії або введіть власне значення.", "Open Waiting for ground updates. Select an applicable mission limit or enter your own value."),
                         "alert":tr("У розділі SAIL відкрийте індикацію пілота. Зіставте подію та запис екрана пульта.", "Open pilot indication under SAIL. Match the event with the controller screen recording.")}[topic])
             return []

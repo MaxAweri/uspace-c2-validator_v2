@@ -12,7 +12,7 @@ from reportlab.graphics.shapes import Drawing, Line, Rect, String
 from reportlab.lib.utils import ImageReader
 from reportlab.platypus import Flowable
 import config
-from packet_diagnostics import diagnostic_rows, event_note, phase_rows
+from packet_diagnostics import delay_advice, diagnostic_rows, event_note, phase_rows
 from packet_simulation import histogram_axes, histogram_markers, histogram_range, simulation_caption, placement_caption
 import streamlit as st
 from mission_summary import ROW_COLOURS, ROW_NAMES, report_row_role, criterion_rows, radio_state_rows, report_sections, review_rows
@@ -56,8 +56,14 @@ def assessment_overview(report, ua):
             if not latency and item["verdict"] == "PASS":
                 continue
             _, (_, value, limit, verdict) = criterion_rows([item], ua)
-            label = tr("P95 додаткової затримки", "P95 excess delay") if latency else item["measurement"]
+            label = tr("L₉₅ додаткової затримки", "L₉₅ excess delay") if latency else item["measurement"]
             data.append((label, tr(f"{value} · допустиме значення {limit} · {verdict}", f"{value}, limit {limit} · {verdict}")))
+        events = report.get("excess_delay_events") or {}
+        if "max_delay_ms" in events:
+            unit = tr("мс", "ms")
+            data.append((tr("L₉₉ і максимум", "L₉₉ and maximum"),
+                         f"{number(events['l_p99_ms'])} {unit} / {number(events['max_delay_ms'])} {unit} · "
+                         + tr("понад межу", "above limit") + f" {events['count']}/{events['n']}"))
         data.append((tr("Підстава", "Basis"), tr(
             "Для телеметрії використано межі з параметрів перевірки. Підставу вибору кожної межі наведено у звіті.",
             "The calculation settings define these thresholds. Sources are listed with each indicator.")))
@@ -108,7 +114,7 @@ def assessment_overview(report, ua):
         phase = report.get("phase_comparison") or {}
         if "local" in phase and "reference" in phase:
             local, ref = (number(phase[k]["p95_ms"]) for k in ("local", "reference"))
-            answer.append((tr("P95 для вибраних повідомлень", "Selected messages, P95"), tr(
+            answer.append((tr("L₉₅ для вибраних повідомлень", "Selected messages, L₉₅"), tr(
                 f"{local} мс за базовим рівнем цієї ділянки, {ref} мс за рівнем контрольної ділянки.",
                 f"{local} ms with the local baseline, {ref} ms with the reference baseline.")))
         answer.append((tr("Що перевірити", "Next check"), tr(
@@ -232,7 +238,7 @@ def operator_summary_groups(report, ua):
     delay_gate = next((item for item in report.get("requirements", []) if item["id"] == "C2-LAT-001"), None)
     if delay_gate:
         _, (_, measured, limit, verdict) = criterion_rows([delay_gate], ua)
-        add("P95 додаткової затримки", "P95 excess delay", f"{measured} · {limit} · {verdict}")
+        add("L₉₅ додаткової затримки", "L₉₅ excess delay", f"{measured} · {limit} · {verdict}")
         add("Результат перевірок журналу", "Recording check result", report.get("status"))
     if check := report.get("sampling_check"):
         add("Найдовший інтервал реєстрації станів", "Longest status sampling interval", sampling_check_text(check, ua))
@@ -250,7 +256,7 @@ def operator_summary_groups(report, ua):
     phase = report.get("phase_comparison")
     if phase and "local" in phase:
         unit = tr("мс", "ms")
-        add("P95 на оцінюваній ділянці", "P95 on the assessed segment",
+        add("L₉₅ на оцінюваній ділянці", "L₉₅ on the assessed segment",
             tr("Місцева база", "Local baseline") + f" · {phase['local']['p95_ms']:g} {unit}. " +
             tr("Контрольна база", "Reference baseline") + f" · {phase['reference']['p95_ms']:g} {unit}.")
     if report.get("longest_missing_sequence_run") is not None:
@@ -430,8 +436,15 @@ class PacketDelayPlot(Flowable):
         limit_y = round((1 - self.threshold / maximum) * (h - 1))
         for x in range(0, w, 24):
             pen.line((x, limit_y, min(x+13, w-1), limit_y), fill="#AD3030", width=3)
+        for level in np.unique(np.percentile(self.delay, [95, 99])):
+            if level != self.threshold:
+                y = round((1 - level / maximum) * (h - 1))
+                pen.line((0, y, w-1, y), fill="#6997C4", width=2)
         for x, y in zip(xs, ys):
             pen.ellipse((int(x)-2, int(y)-2, int(x)+2, int(y)+2), fill="#385D8A")
+        peak = int(self.delay.argmax())
+        x, y = int(xs[peak]), int(ys[peak])
+        pen.ellipse((x-6, y-6, x+6, y+6), fill="#BC5800")
         canvas.drawImage(ImageReader(bitmap), left, bottom, width, height)
 
 
@@ -586,7 +599,7 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
     def section(label):
         nonlocal section_number
         section_number += 1
-        heading = para(f"{section_number}.  {label}", 12, "#000000", bold=True)
+        heading = para(f"{section_number}.  {label}", 12, "#24476A", bold=True)
         story.extend([Spacer(1, 10), heading])
 
     def grid(rows, widths, header=False):
@@ -605,7 +618,7 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
         if len(widths) == 2 and not header:
             for index, (label, value) in enumerate(rows):
                 role = report_row_role(label, value)
-                table.setStyle(TableStyle([("BACKGROUND", (0,index), (0 if role == "known" else -1,index), colors.HexColor(ROW_COLOURS[role]))]))
+                table.setStyle(TableStyle([("BACKGROUND", (0,index), (0 if role == "known" else -1,index), colors.HexColor("#DBE5F1" if role == "known" else ROW_COLOURS[role]))]))
         if header:
             table.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#385D8A"))]))
         story.append(table)
@@ -624,9 +637,9 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
         story.append(para(tr("Синтетичні дані для перевірки програми","Synthetic recording for application testing"), 11, "#000000"))
     question, panels = assessment_overview(report, ua)
     if mission.get("objective"):
-        story.extend([Spacer(1, 9), para(mission["objective"], 11, "#354F60")])
-    story.extend([Spacer(1, 10), para(question, 14, "#153E60", bold=True)])
-    for (heading, rows), shade in zip(panels, ("#224D71", "#11625F")):
+        story.extend([Spacer(1, 9), para(mission["objective"], 11, "#222222")])
+    story.extend([Spacer(1, 10), para(question, 14, "#24476A", bold=True)])
+    for (heading, rows), shade in zip(panels, ("#385D8A", "#385D8A")):
         bar = Table([[para(heading, 12, "#FFFFFF", bold=True)]], colWidths=[508], hAlign="LEFT")
         bar.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,-1),colors.HexColor(shade)),
                                  ("TOPPADDING",(0,0),(-1,-1),6), ("BOTTOMPADDING",(0,0),(-1,-1),6)]))
@@ -636,7 +649,7 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
             grid(rows, [158,350])
     story.extend([Spacer(1, 15), para(tr(
         "Оператор перевіряє, чи відповідають умови запису, обладнання та джерело критерію вибраній ділянці польоту. Результат перевірки потоку сам по собі не підтверджує виконання команди або появи попередження.",
-        "Check the recording conditions, equipment and criterion source against the selected segment. Telemetry checks alone cannot establish command execution or alert timing."), 10, "#354F60"), PageBreak()])
+        "Check the recording conditions, equipment and criterion source against the selected segment. Telemetry checks alone cannot establish command execution or alert timing."), 10, "#222222"), PageBreak()])
     grid([[tr(*ROW_NAMES[role]), tr("Внесено або виміряно", "Entered or measured") if role == "known" else
            tr("Потрібне уточнення", "Requires clarification") if role == "gap" else tr("Що зробити оператору", "What to do next")]
           for role in ROW_NAMES], [166,342])
@@ -699,7 +712,11 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
             if report.get("gap_summary"):
                 story.append(para(report["gap_summary"]))
             if report.get("excess_delay_events"):
-                grid(diagnostic_rows(report["excess_delay_events"], report["max_reception_gap_s"], ua), [225, 283])
+                rows = diagnostic_rows(report["excess_delay_events"], report["max_reception_gap_s"], ua)
+                grid([(tr("Додаткова затримка повідомлень", "Excess message delay"), tr("Значення", "Value")), *rows], [225, 283], True)
+                events = report["excess_delay_events"]
+                if "max_delay_ms" in events:
+                    story.append(para(delay_advice(events, report["max_reception_gap_s"], ua), 10))
                 story.append(para(event_note(ua), 9))
             if report.get("phase_comparison"):
                 story.append(para(tr("Порівняння ділянок одного запису", "Comparison of phases within the recording"), 11, bold=True))
@@ -740,8 +757,9 @@ def build_pdf(report, ua, packet_results=None, source_csv=None):
                                 caption += tr("Сіра смуга — немає записів", "Grey band — no records") + f" (Δt > {gap_limit_s:g} " + tr("с). ", "s). ")
                         caption += (tr("Унікальних номерів / очікуваних повідомлень", "Unique sequence numbers / expected messages") +
                                     f" · {packet_results['unique_count']} / {packet_results['expected_count']}. " +
-                                    f"P95 · {packet_results['l_p95']:g} " + tr("мс", "ms") +
-                                    tr(". Тестовий поріг P95", ". P95 test threshold") + f" · {inputs['l_threshold_ms']:g} " + tr("мс.", "ms."))
+                                    tr("Сині лінії позначають L₉₅ і L₉₉, помаранчева точка - перший максимум. ", "Blue lines mark L₉₅ and L₉₉, orange marks the first peak. ") +
+                                    f"L₉₅ · {packet_results['l_p95']:g} " + tr("мс", "ms") +
+                                    tr(". Тестовий поріг L₉₅", ". L₉₅ test threshold") + f" · {inputs['l_threshold_ms']:g} " + tr("мс.", "ms."))
                         story.append(KeepTogether([Spacer(1, 6), para(tr("Затримка повідомлень після корекції базового зсуву", "Message delay after baseline correction"), 11, "#000000", bold=True),
                                                    PacketDelayPlot(seconds, delay, inputs["l_threshold_ms"], ua, gap_indices),
                                                    para(caption, 9), Spacer(1, 7)]))
@@ -850,7 +868,7 @@ def pdf_download(report, ua, packet_results=None):
     fingerprint = hashlib.sha256(json.dumps(report, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:10]
     limit = (report.get("inputs") or {}).get("l_threshold_ms")
     sampling = (report.get("sampling_check") or {}).get("limit_s")
-    suffix = f"_P95-{limit:g}ms" if limit is not None else (f"_interval-{sampling:g}s" if sampling is not None else "")
+    suffix = f"_L95-{limit:g}ms" if limit is not None else (f"_interval-{sampling:g}s" if sampling is not None else "")
     st.download_button("Завантажити звіт (PDF)" if ua else "Download report (PDF)", data=data,
                        file_name=f"{Path(report.get('dataset_name', 'mission')).stem}_C2{suffix}_{fingerprint}.pdf", mime="application/pdf",
                        key="download_c2_pdf")

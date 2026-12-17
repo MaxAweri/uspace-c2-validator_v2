@@ -2,9 +2,36 @@
 import numpy as np
 
 
+def delay_extremes(delays, ids, board_ms):
+    values = np.asarray(delays, dtype=float)
+    times = np.asarray(board_ms, dtype=float)
+    index = int(values.argmax())
+    peak = float(values[index])
+    q95, q99 = np.percentile(values, [95, 99])
+    return dict(l_p95_ms=float(q95), l_p99_ms=float(q99), max_delay_ms=peak,
+                first_max_seq=int(np.asarray(ids)[index]),
+                first_max_elapsed_s=float(times[index] - times[0]) / 1000,
+                max_count=int(np.count_nonzero(values == peak)))
+
+
+def delay_advice(item, gap, ua):
+    above = item["count"]
+    if not above:
+        return ("Усі зареєстровані затримки в межах заданого значення. Перевірте також інтервали між прийманнями."
+                if ua else "All recorded delays are within the limit. Check the reception gaps as well.")
+    passed = item["l_p95_ms"] <= item["threshold_ms"]
+    if ua:
+        verdict = "виконано" if passed else "не виконано"
+        return (f"Критерій для L₉₅ {verdict}. Кількість окремих перевищень становить {above} із {item['n']}. "
+                f"Найдовше очікування оновлення тривало {gap:g} с. Перевірте, чи допустима така пауза під час маневру.")
+    verdict = "met" if passed else "exceeded"
+    return (f"L₉₅ limit {verdict}. {above} of {item['n']} messages exceeded the limit individually. "
+            f"Check whether the longest reception gap of {gap:g} s is acceptable for the manoeuvre.")
+
+
 def event_note(ua):
-    return ("Кількість перевищень описує окремі записані повідомлення. PASS/FAIL за затримкою порівнює з межею P95. За однакової довжини серій вказано першу."
-            if ua else "The count covers individual recorded messages. The delay verdict compares P95 with the limit. The first longest run is shown in a tie.")
+    return ("Кількість перевищень описує окремі записані повідомлення. PASS/FAIL за затримкою порівнює з межею L₉₅. За однакової довжини серій вказано першу."
+            if ua else "The count covers individual recorded messages. The delay verdict compares L₉₅ with the limit. The first longest run is shown in a tie.")
 
 
 def corrected_delays(raw, baseline=None):
@@ -75,7 +102,18 @@ def series_text(item, ua):
 
 def diagnostic_rows(item, gap, ua):
     label = lambda uk, en: uk if ua else en
-    return [(label("Записані повідомлення понад межу", "Recorded messages above the limit"),
+    rows = []
+    if "max_delay_ms" in item:
+        unit = label(" мс", " ms")
+        rows = [
+            (label("Додаткова затримка для 95 % повідомлень (L₉₅)", "Excess delay at 95% (L₉₅)"), f"{item['l_p95_ms']:g}" + unit),
+            (label("Додаткова затримка для 99 % повідомлень (L₉₉)", "Excess delay at 99% (L₉₉)"), f"{item['l_p99_ms']:g}" + unit),
+            (label("Максимальна додаткова затримка", "Maximum excess delay"), f"{item['max_delay_ms']:g}" + unit),
+            (label("Перший максимум за бортовим часом від початку запису", "First peak, elapsed onboard time"),
+             f"№ {item['first_max_seq']} · {item['first_max_elapsed_s']:g}" + label(" с", " s")),
+            (label("Повідомлень із такою затримкою", "Messages at maximum delay"), str(item["max_count"])),
+        ]
+    return rows + [(label("Записані повідомлення понад межу", "Recorded messages above the limit"),
              f"{item['count']} / {item['n']} ({item['fraction']:.2%}) · > {item['threshold_ms']:g} " + label("мс", "ms")),
             (label("Найдовша серія за порядком відправлення", "Longest run in transmission order"), series_text(item, ua)),
             (label("Найдовша пауза між прийманнями", "Longest reception gap"), f"{gap:g} " + label("с", "s"))]
@@ -101,7 +139,7 @@ def phase_rows(phase, ua):
                         ("reference", tr("P05 контрольної ділянки", "Reference-window P05"))]:
         row = phase[mode]
         rows.append((label, f"{row['baseline_ms']:g} " + tr("мс", "ms") +
-                     f" · P95 {row['p95_ms']:g} " + tr("мс", "ms") +
+                     f" · L₉₅ {row['p95_ms']:g} " + tr("мс", "ms") +
                      f" · > {row['threshold_ms']:g} " + tr("мс", "ms") + f": {row['count']} / {row['n']}"))
     for mode, label in [("local", tr("Серія за місцевим P05", "Run with local P05")),
                         ("reference", tr("Серія за контрольним P05", "Run with reference P05"))]:

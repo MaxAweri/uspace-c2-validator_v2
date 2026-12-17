@@ -20,7 +20,7 @@ from field_guidance import show_field_guide
 from air_risk import air_risk_block, residual_air_risk, tactical_measures
 from ground_risk import final_ground_risk, ground_risk_block
 from mission import assurance_check, BLOCK_LABELS, c2_evidence_plan, mission_card, link_requirement_evidence, show_requirement_evidence, recording_context, show_evidence_gaps, select_block, sidebar_blocks
-from packet_diagnostics import compare_phases, corrected_delays, diagnostic_rows, event_note, exceedances, phase_rows
+from packet_diagnostics import delay_advice, delay_extremes, compare_phases, corrected_delays, diagnostic_rows, event_note, exceedances, phase_rows
 from packet_simulation import histogram_axes, histogram_markers, histogram_range, simulate_packet_delay, simulation_caption, placement_caption
 from radio_report import recording_positions, STATUS_COLUMNS, calculate_radio_session, show_radio_session, show_recording_help, show_weights
 from scipy.stats import norm, beta as beta_dist, lognorm
@@ -47,6 +47,10 @@ st.html('''<style>
         outline: 2px solid #385D8A;
         outline-offset: 1px;
     }
+    [data-testid="stAppViewContainer"] :is(p,h1,h2,h3,h4,label,input,textarea,button,table) {
+        font-family: Calibri, Arial, "DejaVu Sans", sans-serif;
+    }
+    [data-testid="stAppViewContainer"] :is(h1,h2,h3,h4) {color:#24476a;}
     table.mission-report-table {width:100%; table-layout:fixed; border-collapse:collapse; background:#fff; color:#000;
         font: 1rem/1.35 Calibri, Arial, sans-serif; border:1px solid #000;}
     .mission-report-table caption {caption-side:top; text-align:left; color:#000; font-weight:700;
@@ -152,7 +156,7 @@ def show_summary_table(title, rows, band=None):
         if isinstance(value, str) and value.startswith(("https://", "http://")) and not any(c.isspace() for c in value):
             content = f'<a href="{content}" target="_blank" rel="noopener noreferrer">{content}</a>'
         role = report_row_role(label, value)
-        colour = ROW_COLOURS[role]
+        colour = "#DBE5F1" if role == "known" else ROW_COLOURS[role]
         data_style = f' style="background:{colour}"' if role != "known" else ""
         html_rows.append(f'<tr><th style="background:{colour}" scope="row">{cell(label)}</th><td{data_style}>{content}</td></tr>')
     heading_style = f' style="background:{band};color:white;padding:.45em .6em"' if band else ""
@@ -174,7 +178,7 @@ def show_assessment_overview(report):
     with st.container(border=True):
         st.caption("Запитання оператора" if ua else "Operator’s question")
         st.html(f'<strong style="overflow-wrap:anywhere">{escape(question)}</strong>')
-        for (title, rows), band in zip(groups, ("#224D71", "#11625F")):
+        for (title, rows), band in zip(groups, ("#385D8A", "#385D8A")):
             if rows:
                 show_summary_table(title, rows, band)
 
@@ -639,12 +643,7 @@ def compute_metrics(df, l_threshold_ms, f_up, gnss_mode, gap_limit_s=config.MIN_
     duration_s = (t_end_ms - t_start_ms) / 1000.0
     time_window_str = f"Duration: {duration_s:.1f}s (Board TS: {t_start_ms}ms - {t_end_ms}ms)"
 
-    # 2. Clock Drift Correction & Latency Metrics
-    # ROBUST offset estimator: 5-й перцентиль замість np.min(), нечутливий
-    # до одиничних викидів синхронізації (напр. одиничний рядок з -500 мс
-    # раніше зсував ВЕСЬ масив затримок на +500 мс і давав хибний P95).
-    # За наявності PTP/NTP-синхронізації цю евристику слід замінити
-    # на точний timestamp-обмін. Джерело метрики: baseline offset estimation.
+    # A constant clock offset cancels when subtracting the recording baseline.
     raw_latencies = df['timestamp_server_ms'] - df['timestamp_board_ms']
     latencies, clock_offset = corrected_delays(raw_latencies)
     l_p95 = np.percentile(latencies, 95)
@@ -747,7 +746,7 @@ def compute_metrics(df, l_threshold_ms, f_up, gnss_mode, gap_limit_s=config.MIN_
         chk004_details = (
             f"Виявлено {neg_lat_count} від'ємних затримок (min raw = {raw_min:.0f} мс). "
             f"Ймовірна десинхронізація або відсутність NTP/PTP. Оцінка зсуву виконана "
-            f"через 5-й перцентиль (robust baseline); результати slightly conservative."
+            f"за 5-м перцентилем різниць часових міток."
         )
     sanity_results.append({
         "id": "CHK-004", "name": "Clock Relation Check",
@@ -893,28 +892,28 @@ elif not is_radio:
     profile_fields = panels["analysis"].container(border=True, key="fields_test_profile")
     active_profile = profile_fields.selectbox("Профіль технічного тесту" if ua else "Test profile", list(profile_labels),
                                   format_func=profile_labels.get, placeholder=profile_labels[None], key="test_profile")
-    delay_label = "Тестовий поріг P95 додаткової затримки повідомлень, мс" if ua else "Test threshold for P95 excess message delay (ms)"
-    profile_fields.caption("P95 — 95-й перцентиль додаткової затримки повідомлень після корекції базового зсуву. Межу задає профіль тесту або оператор." if ua else "P95 is the 95th percentile of excess message delay after baseline correction. The test profile or operator supplies the limit.")
+    delay_label = "Тестовий поріг L₉₅ додаткової затримки повідомлень, мс" if ua else "Test threshold for L₉₅ excess message delay (ms)"
+    profile_fields.caption("L₉₅ характеризує додаткову затримку для 95 % отриманих повідомлень. Межу задає профіль тесту або оператор." if ua else "L₉₅ measures excess delay at the 95% level. The test profile or operator supplies the limit.")
     rate_label = "Очікувана частота повідомлень, Гц" if ua else "Expected message rate (Hz)"
     if active_profile is None:
         options = {"manual": "Власна межа" if ua else "Custom limit"}
         for name, preset in config.SCENARIO_PRESETS.items():
             options[name] = f"{preset['label'][lang_code]} · {preset['params']['l_threshold']:g} ms"
-        packet_mode = profile_fields.selectbox("Джерело порога P95" if ua else "P95 limit basis", list(options), format_func=options.get, key="packet_limit_mode")
+        packet_mode = profile_fields.selectbox("Джерело порога L₉₅" if ua else "L₉₅ limit basis", list(options), format_func=options.get, key="packet_limit_mode")
         if packet_mode == "manual":
             l_threshold_ms = packet_setting(profile_fields, delay_label, "custom_delay_ms", 1000,
                                             [100, 250, 500, 1000, 2000], 50, ua, maximum=2500)
             profile_fields.text_input("Підстава межі · документ і пункт або умова тесту" if ua else "Limit basis · document and section or test condition", key="packet_limit_reference")
         else:
             l_threshold_ms = config.SCENARIO_PRESETS[packet_mode]["params"]["l_threshold"]
-            profile_fields.caption("Вибрано лише поріг P95 з авторського інженерного профілю. Вкажіть частоту свого потоку нижче." if ua else "Only the P95 limit comes from this engineering preset. Enter the rate of your stream below.")
+            profile_fields.caption("Вибрано лише поріг L₉₅ з авторського інженерного профілю. Вкажіть частоту свого потоку нижче." if ua else "Only the L₉₅ limit comes from this engineering preset. Enter the rate of your stream below.")
         f_up = packet_setting(profile_fields, rate_label, "custom_rate_hz", 2.5,
                               [1.0, 2.0, 2.5, 5.0, 10.0], 0.01, ua)
     else:
         params = profiles[active_profile]["params"]
         l_threshold_ms, f_up = params["l_threshold"], params["f_up"]
-        profile_fields.caption((f"Інженерний пресет: P95 ≤ {l_threshold_ms:g} мс · {f_up:g} Гц." if ua else
-                                f"Engineering preset: P95 ≤ {l_threshold_ms:g} ms · {f_up:g} Hz."))
+        profile_fields.caption((f"Інженерний пресет: L₉₅ ≤ {l_threshold_ms:g} мс · {f_up:g} Гц." if ua else
+                                f"Engineering preset: L₉₅ ≤ {l_threshold_ms:g} ms · {f_up:g} Hz."))
         if profile_fields.checkbox("Ввести власні параметри цього пресета" if ua else "Override this preset",key="override_profile_"+active_profile):
             l_threshold_ms = packet_setting(profile_fields, delay_label, "override_delay_"+active_profile,
                                             int(l_threshold_ms), [100, 250, 500, 1000, 2000], 50, ua, maximum=2500)
@@ -956,7 +955,7 @@ elif not is_radio:
         delay.metric(delay_label, f"{l_threshold_ms:g}")
         rate.metric(rate_label, f"{f_up:g}")
         delay.caption("Перевищення порога після корекції базового зсуву дає FAIL за затримкою."
-                      if ua else "A baseline-corrected P95 above this limit fails the delay check.")
+                      if ua else "A baseline-corrected L₉₅ above this limit fails the delay check.")
         rate.write(rate_context)
         rate.caption((f"За 10 секунд очікуємо близько {10 * f_up:g} повідомлень. За частотою обчислюємо частку отриманих."
                       if ua else f"About {10 * f_up:g} messages are expected in 10 seconds. This rate determines the received fraction."))
@@ -1003,8 +1002,8 @@ if not is_radio:
 if phase_windows is not None and active == "analysis":
     with st.container(border=True):
         st.write(guide)
-        st.caption("Порівнюємо P95 за місцевим і контрольним P05. Основні перевірки охоплюють весь CSV."
-                   if ua else "Compare P95 against local and reference P05. Primary checks cover the full CSV.")
+        st.caption("Порівнюємо L₉₅ за місцевим і контрольним P05. Основні перевірки охоплюють весь CSV."
+                   if ua else "Compare L₉₅ against local and reference P05. Primary checks cover the full CSV.")
 wait_config = None if is_radio else wait_settings(panels["analysis"], planned_mission.get("zone_conditions", {}),
                                                    dataset_hash, ua, True, phase_windows)
 run_inputs = {
@@ -1181,7 +1180,7 @@ profile_name = inputs["scenario"] or inputs["network"]
 scope = profile_labels[profile_name]
 if not profile_name and st.session_state.get("packet_limit_mode") in config.SCENARIO_PRESETS:
     name = st.session_state.packet_limit_mode
-    scope = ("Інженерний профіль порога P95 · " if ua else "Engineering P95 limit profile · ") + config.SCENARIO_PRESETS[name]["label"][lang_code]
+    scope = ("Інженерний профіль порога L₉₅ · " if ua else "Engineering L₉₅ limit profile · ") + config.SCENARIO_PRESETS[name]["label"][lang_code]
 
 if inputs.get("profile_values_overridden"):
     scope += " · " + ("значення оператора" if ua else "operator values")
@@ -1217,15 +1216,15 @@ for req in config.REQUIREMENT_REGISTER:
         elif inputs["network"]:
             source = ("Авторський мережевий профіль · " if ua else "Author's network preset · ") + profiles[profile_name]["label"][lang_code]
         else:
-            source = "Поріг тесту з форми або JSON місії. Порівнюємо P95 додаткової затримки після корекції базового зсуву. Для часу до індикації потрібне окреме вимірювання." if ua else "Test limit from the form or mission JSON. Applies to P95 excess delay after baseline correction. Time to pilot indication requires separate measurement."
+            source = "Поріг тесту з форми або JSON місії. Порівнюємо L₉₅ додаткової затримки після корекції базового зсуву. Для часу до індикації потрібне окреме вимірювання." if ua else "Test limit from the form or mission JSON. Applies to L₉₅ excess delay after baseline correction. Time to pilot indication requires separate measurement."
         if not profile_name:
             mode = st.session_state.get("packet_limit_mode", "manual")
             if mode in config.SCENARIO_PRESETS:
-                source = ("Авторський інженерний поріг P95 · " if ua else "Engineering P95 preset · ") + config.SCENARIO_PRESETS[mode]["label"][lang_code]
+                source = ("Авторський інженерний поріг L₉₅ · " if ua else "Engineering L₉₅ preset · ") + config.SCENARIO_PRESETS[mode]["label"][lang_code]
             elif st.session_state.get("packet_limit_reference", "").strip():
                 source = ("Підставу межі вказав оператор · " if ua else "Limit basis supplied by the operator · ") + st.session_state.packet_limit_reference.strip()
-        source += (" Метод: від різниці часу приймання та борту віднімаємо 5-й перцентиль цих різниць у записі, застосовуємо нижню межу 1 мс і беремо 95-й перцентиль." if ua else
-                   " Method: subtract the recording’s fifth percentile of receive-minus-onboard time from each difference, floor at 1 ms, then take the 95th percentile.")
+        source += (" Метод: від різниці часу приймання та борту віднімаємо 5-й перцентиль цих різниць у записі, застосовуємо нижню межу 1 мс і визначаємо L₉₅." if ua else
+                   " Method: subtract the recording’s fifth percentile of receive-minus-onboard time from each difference, floor at 1 ms, then calculate L₉₅.")
     elif key == "availability":
         measure += f" ({results['unique_count']}/{results['expected_count']}, {f_up:g} Hz)"
     elif key == "continuity":
@@ -1299,16 +1298,16 @@ reception_summary = (("Найдовша пауза між отриманими �
                       "Longest interval between messages received on the ground") +
                      f" · {results['max_reception_gap_s']:g} " + ("с" if ua else "s"))
 delay_summary = (
-    f"P95 різниці «отримання мінус відправлення» · {results['raw_p95_ms']:g} мс. "
-    f"Базовий P05 · {results['baseline_p05_ms']:g} мс. Скоригований P95 · {l_p95:g} мс."
+    f"Квантиль рівня 0,95 для різниці «отримання мінус відправлення» · {results['raw_p95_ms']:g} мс. "
+    f"Базовий P05 · {results['baseline_p05_ms']:g} мс. Скоригований L₉₅ · {l_p95:g} мс."
     if ua else
-    f"P95 of reception time minus send time · {results['raw_p95_ms']:g} ms. "
-    f"Baseline P05 · {results['baseline_p05_ms']:g} ms. Corrected P95 · {l_p95:g} ms."
+    f"0.95 quantile of reception time minus send time · {results['raw_p95_ms']:g} ms. "
+    f"Baseline P05 · {results['baseline_p05_ms']:g} ms. Corrected L₉₅ · {l_p95:g} ms."
 )
-delay_note = ("Від кожної різниці віднімаємо базовий P05, піднімаємо значення нижче 1 мс до 1 мс і обчислюємо P95. "
+delay_note = ("Від кожної різниці віднімаємо базовий P05, піднімаємо значення нижче 1 мс до 1 мс і обчислюємо L₉₅. "
               "Абсолютна одностороння затримка залишається невизначеною. Для її оцінки додайте запис синхронізації годинників борту та приймача з похибкою для цього сеансу."
               if ua else
-              "Subtract the baseline P05 from each difference, set values below 1 ms to 1 ms, then calculate P95. "
+              "Subtract the baseline P05 from each difference, set values below 1 ms to 1 ms, then calculate L₉₅. "
               "Absolute one-way delay remains undetermined. To assess it, provide the aircraft and receiver clock synchronisation record and its uncertainty for this session.")
 st.write(delay_summary)
 st.caption(delay_note)
@@ -1316,20 +1315,32 @@ diagnostic = None
 phase = None
 if not blocking:
     diagnostic = exceedances(latencies, df["seq_id"], l_threshold_ms, sequence_known)
-    st.table([{"Показник" if ua else "Measure": k, "Значення" if ua else "Value": v}
-                              for k, v in diagnostic_rows(diagnostic, results["max_reception_gap_s"], ua)])
+    diagnostic.update(delay_extremes(latencies, df["seq_id"], results["board_time_ms"]))
+    show_summary_table("Додаткова затримка повідомлень" if ua else "Excess message delay",
+                       diagnostic_rows(diagnostic, results["max_reception_gap_s"], ua), "#385D8A")
+    st.write(delay_advice(diagnostic, results["max_reception_gap_s"], ua))
     st.caption(event_note(ua))
     seconds = (results["board_time_ms"] - results["board_time_ms"][0]) / 1000
     timeline = go.Figure(go.Scattergl(x=seconds, y=latencies, mode="markers", marker=dict(size=4),
                                      name="Повідомлення" if ua else "Messages"))
-    timeline.add_hline(y=l_threshold_ms, line_dash="dash", line_color="#ad3030",
-                       annotation_text="Межа тесту" if ua else "Test limit")
+    levels = {}
+    for value, name in [(l_threshold_ms, "Межа" if ua else "Limit"),
+                        (l_p95, "L₉₅"), (diagnostic["l_p99_ms"], "L₉₉")]:
+        levels.setdefault(value, []).append(name)
+    for value, names in levels.items():
+        timeline.add_scatter(x=[0, seconds[-1]], y=[value, value], mode="lines",
+                             line=dict(dash="dash", color="#ad3030" if value == l_threshold_ms else "#385D8A"),
+                             name=" / ".join(names) + f" · {value:g}")
+    timeline.add_scatter(x=[diagnostic["first_max_elapsed_s"]], y=[diagnostic["max_delay_ms"]],
+                         mode="markers", marker=dict(size=10, color="#bc5800", symbol="diamond"),
+                         name=f"Max · № {diagnostic['first_max_seq']}")
+    timeline.update_layout(font=dict(family="Calibri, Arial, DejaVu Sans, sans-serif"), legend=dict(orientation="h", y=1.03, yanchor="bottom"))
     timeline.update_layout(xaxis_title="Час борту від початку, с" if ua else "Elapsed onboard time (s)",
                            yaxis_title="Додаткова затримка, мс" if ua else "Excess delay (ms)")
     st.plotly_chart(timeline, width="stretch")
 if phase_windows is not None:
     phase = ({"error": "quality"} if blocking else compare_phases(df, phase_windows, l_threshold_ms, sequence_known))
-    st.table([{"Показник" if ua else "Measure": k, "Значення" if ua else "Value": v} for k, v in phase_rows(phase, ua)])
+    show_summary_table("Порівняння ділянок одного запису" if ua else "Comparison of phases within the recording", phase_rows(phase, ua), "#385D8A")
 
 wait_result = ground_wait(df, wait_config, ua)
 show_wait(wait_result, ua)
@@ -1682,6 +1693,8 @@ with tab_matrix:
             "raw_p95_ms": res["raw_p95_ms"],
             "baseline_p05_ms": res["baseline_p05_ms"],
             "l_p95_ms": res.get("l_p95"),
+            "l_p99_ms": diagnostic["l_p99_ms"] if diagnostic else None,
+            "max_delay_ms": diagnostic["max_delay_ms"] if diagnostic else None,
             "c2_completeness": res.get("c2_data_completeness"),
             "R_linear_pct": res.get("r_linear"),
             "R_geom_pct": res.get("r_geom"),

@@ -46,12 +46,12 @@ def placement_caption(mc, ua):
     row = min(rows, key=lambda r: abs(r["delayed"] - mc["sample_count"] * 0.05))
     if ua:
         return (f"Для K = {row['delayed']} порівняно два розміщення тих самих збурень. "
-                f"Останні K повідомлень: P95 {row['p95_ms']:g} мс, найбільша пауза {row['tail_gap_s']:g} с. "
-                f"Рівномірно рознесені: P95 {row['spaced_p95_ms']:g} мс, пауза {row['spaced_gap_s']:g} с. "
+                f"Останні K повідомлень: L₉₅ {row['p95_ms']:g} мс, найбільша пауза {row['tail_gap_s']:g} с. "
+                f"Рівномірно рознесені: L₉₅ {row['spaced_p95_ms']:g} мс, пауза {row['spaced_gap_s']:g} с. "
                 "Гістограма показує вибірки K для останніх повідомлень.")
     return (f"For K = {row['delayed']}, two placements of the same perturbations were compared. "
-            f"Last K messages: P95 {row['p95_ms']:g} ms, longest gap {row['tail_gap_s']:g} s. "
-            f"Evenly spaced: P95 {row['spaced_p95_ms']:g} ms, gap {row['spaced_gap_s']:g} s. "
+            f"Last K messages: L₉₅ {row['p95_ms']:g} ms, longest gap {row['tail_gap_s']:g} s. "
+            f"Evenly spaced: L₉₅ {row['spaced_p95_ms']:g} ms, gap {row['spaced_gap_s']:g} s. "
             "The histogram samples K for the last-message layout.")
 
 

@@ -2,7 +2,7 @@
 # CORE CONSTANTS
 # -----------------------------------------------------------------------------
 REQUIRED_COLUMNS = ['timestamp_board_ms', 'timestamp_server_ms', 'seq_id']
-TOOL_VERSION = "2.4.1+mission.sora25.packet"
+TOOL_VERSION = "2.5.0"
 L_MAX = 5000.0
 OUTAGE_THRESHOLD_MS = 2000
 SENSITIVITY_DELTA = 0.10
@@ -88,7 +88,7 @@ TRANSLATIONS = {
         "gnss_mode": "🛰️ Режим супутникової навігації (GNSS)",
         "preset_none": "-- Оберіть пресет --",
         "sail_class": "Рівень SAIL за SORA 2.5",
-        "latency_threshold": "Тестовий поріг P95 додаткової затримки (мс)",
+        "latency_threshold": "Тестовий поріг L₉₅ додаткової затримки (мс)",
         "run_button": "Розрахувати",
         "log_loaded": "✅ Лог телеметрії успішно завантажено!",
         "demo_log": "ℹ️ Використовується демо-лог польоту.",
@@ -102,7 +102,7 @@ TRANSLATIONS = {
         "rejected": "Виявлено перевищення інженерних меж тесту",
         "availability": "Частка отриманих повідомлень",
         "continuity": "Частка часу поза тривалими перервами",
-        "latency": "P95 додаткової затримки повідомлень",
+        "latency": "L₉₅ додаткової затримки повідомлень",
         "integrity": "Повнота послідовності",
         "availability_target": "Ціль: >98.0%",
         "continuity_target": "Ціль: >99.0%",
@@ -110,7 +110,7 @@ TRANSLATIONS = {
         "availability_help": "Кількість унікальних повідомлень відносно очікуваної за заданої частоти.",
         "continuity_help": "Частка тривалості журналу поза інтервалами, довшими за межу тесту.",
         "integrity_help": "Кількість різних номерів відносно діапазону послідовності одного потоку.",
-        "latency_help": "95-й перцентиль різниць часових міток після віднімання базового зсуву.",
+        "latency_help": "Рівень додаткової затримки для 95 % отриманих повідомлень.",
         "tab_analysis": "Показники та графіки",
         "tab_sensitivity": "Аналіз чутливості",
         "tab_telemetry": "Журнал і записані координати",
@@ -142,7 +142,7 @@ TRANSLATIONS = {
         "gnss_mode": "🛰️ Satellite Navigation Mode (GNSS)",
         "preset_none": "-- Select Preset --",
         "sail_class": "SAIL under SORA 2.5",
-        "latency_threshold": "Test threshold for P95 excess delay (ms)",
+        "latency_threshold": "Test threshold for L₉₅ excess delay (ms)",
         "run_button": "Calculate",
         "log_loaded": "✅ Telemetry log successfully loaded!",
         "demo_log": "ℹ️ Using demo flight log.",
@@ -156,7 +156,7 @@ TRANSLATIONS = {
         "rejected": "Recording falls outside the engineering test limits",
         "availability": "Message reception ratio",
         "continuity": "Time outside long recording gaps",
-        "latency": "P95 excess message delay",
+        "latency": "L₉₅ excess message delay",
         "integrity": "Sequence completeness",
         "availability_target": "Target: >98.0%",
         "continuity_target": "Target: >99.0%",
@@ -164,7 +164,7 @@ TRANSLATIONS = {
         "availability_help": "Unique messages relative to the number expected at the selected rate.",
         "continuity_help": "Fraction of recording time outside intervals longer than the test limit.",
         "integrity_help": "Distinct sequence numbers relative to the sequence range of one stream.",
-        "latency_help": "95th percentile of timestamp differences after baseline correction.",
+        "latency_help": "Excess delay at the 95% level after baseline correction.",
         "tab_analysis": "Indicators and charts",
         "tab_sensitivity": "Sensitivity analysis",
         "tab_telemetry": "Log and recorded positions",
@@ -336,7 +336,7 @@ REQUIREMENT_REGISTER = [
                  "The target time fraction is author-defined. The interval threshold comes from the test settings. The full interval between onboard timestamps counts as a recording gap when it exceeds the cutoff.")),
     dict(id="C2-LAT-001", metric_key="l_p95", type="max", unit="ms",
          target_val=LATENCY_TARGET_MS, role="gate",
-         title=("P95 затримки після корекції базового зсуву", "P95 delay after baseline correction"),
+         title=("L₉₅ затримки після корекції базового зсуву", "L₉₅ delay after baseline correction"),
          source=("Поріг обраного профілю", "Selected profile threshold")),
     dict(id="C2-MIN-001", metric_key="r_min", type="min", unit="%",
          target_val=R_C2_MIN_THRESHOLD_PCT, role="context",
@@ -444,7 +444,7 @@ MC_CORRELATION_PROVENANCE = {
 # -----------------------------------------------------------------------------
 CORRECTIVE_ACTIONS_LOOKUP = {
     "l_p95": {
-        "issue": "Затримка P95 перевищує сценарний поріг L_threshold.",
+        "issue": "Затримка L₉₅ перевищує сценарний поріг L_threshold.",
         "severity": "High (Ризик виникнення Non-Conformance Alerts у U-space)",
         "action": "Збільшити пріоритет C2-каналу (перехід на 5G URLLC Slice), збільшити частоту f_up або звузити польотний коридор.",
         "owner": "Оператор БАС / Провайдер стільникового зв'язку"

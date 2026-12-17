@@ -752,8 +752,8 @@ def c2_evidence_plan(ua, panel, active, initial_ground, final_ground, arc, missi
         st.write("**Процедура екіпажу.** Вкажіть пункт, за яким пілот стежить за зв’язком і діє при попередженні. Перевірте, чи ця процедура придатна на всіх відповідних етапах місії."
                  if ua else "**Crew procedure.** Identify the section covering link monitoring and the pilot’s response. Check that it applies throughout the relevant mission phases.")
         st.markdown(f"[EASA · OSO №06 · Integrity · Criterion #1(b), comment 3]({ANNEX_E})")
-        st.write("**Як перевірити своєчасність.** Як інженерний тест, зіставте час контрольної події з часом появи попередження на записі екрана. Використайте спільну часову шкалу. Зафіксуйте найбільший виміряний час, пропущені попередження та джерело обраної межі. P95 пакетного журналу описує доставку повідомлень до приймача."
-                 if ua else "**How to test timeliness.** As an engineering check, compare the event timestamp with the alert on a screen recording using a common clock. Record the longest observed delay, missed alerts and the basis for the limit. Packet P95 describes message delivery to the receiver.")
+        st.write("**Як перевірити своєчасність.** Як інженерний тест, зіставте час контрольної події з часом появи попередження на записі екрана. Використайте спільну часову шкалу. Зафіксуйте найбільший виміряний час, пропущені попередження та джерело обраної межі. L₉₅ пакетного журналу описує доставку повідомлень до приймача."
+                 if ua else "**How to test timeliness.** As an engineering check, compare the event timestamp with the alert on a screen recording using a common clock. Record the longest observed delay, missed alerts and the basis for the limit. Packet L₉₅ describes message delivery to the receiver.")
         if sail:
             show_sail_guidance(sail, ua)
         else:

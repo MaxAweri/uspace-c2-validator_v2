@@ -79,7 +79,7 @@ def show_recording_help(ua):
 2. Зіставте записи за номером повідомлення в межах цього потоку. Наприклад, якщо борт відправив №42 у 12500 мс, а наземний реєстратор зафіксував саме №42 у 12538 мс за узгодженим годинником, рядок CSV буде `12500,12538,42` під заголовком `timestamp_board_ms,timestamp_server_ms,seq_id`. Це умовний приклад. Збережіть пропуски номерів. Якщо лічильник повторюється, використовуйте однозначну ділянку або врахуйте перехід через його межу. У MAVLink лічильник спільний для різних типів повідомлень одного каналу. [MAVLink · нумерація пакетів](https://mavlink.io/en/guide/packet_loss.html)
 3. Якщо маєте лише Blackbox і звичайний CSV пульта, збіг часу чи значення датчика не ідентифікує пакет. Для такого сеансу залиште затримку невизначеною. Для наступного тесту оберіть режим або реєстратор, який зберігає номери повідомлень і часові мітки на обох кінцях.
 
-Абсолютна одностороння затримка потребує відомої похибки синхронізації годинників. Валідатор показує P95 після корекції базового зсуву. Для оцінки саме в повітрі збережіть також підтверджені час зльоту й посадки та їхню часову шкалу."""
+Абсолютна одностороння затримка потребує відомої похибки синхронізації годинників. Валідатор показує L₉₅ після корекції базового зсуву. Для оцінки саме в повітрі збережіть також підтверджені час зльоту й посадки та їхню часову шкалу."""
             if ua else
             """**How do I record telemetry on the ground?**
 
@@ -93,7 +93,7 @@ def show_recording_help(ua):
 2. Match records by message number within that stream. For example, if the board sent message 42 at 12500 ms and the ground recorder captured that message at 12538 ms on an aligned clock, the CSV row is `12500,12538,42` under `timestamp_board_ms,timestamp_server_ms,seq_id`. These are illustrative values. Preserve gaps. If the counter repeats, use an unambiguous segment or account for wraparound. MAVLink shares the sequence counter across message types on a channel. [MAVLink · packet numbering](https://mavlink.io/en/guide/packet_loss.html)
 3. With only Blackbox and a standard radio CSV, similar timestamps or sensor values cannot identify individual packets. Leave delay unassessed for that session. For another test, select a logging mode or recorder that preserves message numbers and timestamps at both ends.
 
-Absolute one-way delay requires a known clock alignment uncertainty. The validator reports P95 after baseline correction. For an airborne assessment, also keep confirmed take-off and landing times and their time reference."""
+Absolute one-way delay requires a known clock alignment uncertainty. The validator reports L₉₅ after baseline correction. For an airborne assessment, also keep confirmed take-off and landing times and their time reference."""
         )
 
 
@@ -212,8 +212,8 @@ def show_weights(weights, ua):
 
 def radio_scope(report, ua):
     n, duration = report["sample_count"], report["duration_s"]
-    return (f"{n} спостережень за {duration:g} с. Можна оцінити час у зареєстрованих станах борту та землі. Для P95 затримки потрібні парні часові мітки повідомлень, для повноти послідовності — їхні номери."
-            if ua else f"{n} observations over {duration:g} s. The recorded air and ground states support time-in-state estimates. Delay P95 needs paired message timestamps and sequence completeness needs message numbers.")
+    return (f"{n} спостережень за {duration:g} с. Можна оцінити час у зареєстрованих станах борту та землі. Для L₉₅ затримки потрібні парні часові мітки повідомлень, для повноти послідовності — їхні номери."
+            if ua else f"{n} observations over {duration:g} s. The recorded air and ground states support time-in-state estimates. Delay L₉₅ needs paired message timestamps and sequence completeness needs message numbers.")
 
 
 def sampling_check_text(check, ua):
