@@ -64,7 +64,7 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Відкрийте адресу, виведену Streamlit (типово http://localhost:8501). У Linux для українського PDF встановіть DejaVu Sans, наприклад пакет Debian `fonts-dejavu-core`. Запуск тестів - `python -m unittest discover -v`.
+Відкрийте адресу, виведену Streamlit (типово http://localhost:8501). У Linux для українського PDF встановіть DejaVu Sans, наприклад пакет Debian `fonts-dejavu-core`. Для перевірки програми виконайте `python -m unittest discover -v`.
 
 ## Структура
 

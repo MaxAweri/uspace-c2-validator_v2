@@ -1,8 +1,13 @@
+# Browser interface and interactive plots
 streamlit>=1.65.0
+plotly>=5.15.0
+
+# Telemetry data and statistical calculations
 pandas>=1.5.0
 numpy>=1.24.0
-plotly>=5.15.0
 scipy>=1.10.0
+
+# Individual reports, shared web/PDF figures, and annotated report collection
 reportlab>=4.0,<5
 Pillow>=10  # Render the same ground-wait figure for the web view and PDF.
 pypdf>=5,<7
